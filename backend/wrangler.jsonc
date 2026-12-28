@@ -17,7 +17,7 @@
     }
   ],
   "vars": {
-    "ALLOWED_ORIGINS": "http://localhost:8788,http://127.0.0.1:8788,https://spj-keuangan-mensiku.pages.dev",
+    "ALLOWED_ORIGINS": "http://localhost:8788,http://127.0.0.1:8788,https://spj-keuangan-mensiku.pages.dev,https://spj-keuangan-mensiku.yanes026.workers.dev",
     "SESSION_TTL_HOURS": "12",
     "APP_ENV": "production"
   }
