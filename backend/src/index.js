@@ -208,6 +208,153 @@ async function handleRequest(request, env) {
     );
   }
 
+  // Ringkasan Capaian Realisasi Agregat Publik untuk Dashboard Utama
+  // Hanya mengembalikan angka total & persentase (tanpa data pribadi/NIP/transaksi individual)
+  if (method === 'GET' && path === '/api/public/overview') {
+    const dana = String(url.searchParams.get('dana') || 'SEMUA').trim().toUpperCase();
+    const bulan = Math.max(0, Math.min(12, Number(url.searchParams.get('bulan')) || 0));
+
+    const instRow = await env.DB.prepare("SELECT value FROM master_instansi WHERE key = 'TAHUN_ANGGARAN'").first();
+    const tahun = String(instRow?.value || new Date().getFullYear());
+
+    // Modul A: Pengeluaran
+    const expDanaSql = dana === 'BLUD' ? "AND jenis_dana = 'BLUD'" : dana === 'NON_BLUD' ? "AND jenis_dana != 'BLUD'" : '';
+    const expBlnSql = bulan > 0 ? `AND bulan = ${bulan}` : '';
+    const [expPaguRow, expTrxRow, expMonthlyRes] = await Promise.all([
+      env.DB.prepare(`SELECT COALESCE(SUM(pagu), 0) AS pagu FROM exp_rekening WHERE 1=1 ${expDanaSql}`).first(),
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt,
+                COALESCE(SUM(CASE WHEN tipe = 'PENGELUARAN' THEN bruto ELSE 0 END), 0) AS realisasi,
+                COALESCE(SUM(CASE WHEN tipe = 'PENERIMAAN' THEN bruto ELSE 0 END), 0) AS penerimaan,
+                COALESCE(SUM(total_pajak), 0) AS pajak
+         FROM exp_jurnal_transaksi
+         WHERE 1=1 ${expDanaSql} ${expBlnSql}`
+      ).first(),
+      env.DB.prepare(
+        `SELECT bulan, COALESCE(SUM(bruto), 0) AS total
+         FROM exp_jurnal_transaksi
+         WHERE tipe = 'PENGELUARAN' ${expDanaSql}
+         GROUP BY bulan ORDER BY bulan ASC`
+      ).all(),
+    ]);
+
+    const expPagu = Number(expPaguRow?.pagu) || 0;
+    const expReal = Number(expTrxRow?.realisasi) || 0;
+    const expPersen = expPagu > 0 ? Math.min(100, Math.round((expReal / expPagu) * 1000) / 10) : 0;
+
+    // Modul B: Penerimaan
+    const blnPad = bulan > 0 ? String(bulan).padStart(2, '0') : '';
+    const revBlnSql = bulan > 0 ? `AND substr(tanggal, 6, 2) = '${blnPad}'` : '';
+    const [revPaguRow, revBkuRow, revKasirRow, revMonthlyRes] = await Promise.all([
+      env.DB.prepare('SELECT COALESCE(SUM(pagu_target), 0) AS target FROM rev_rekening_pagu').first(),
+      env.DB.prepare(
+        `SELECT COALESCE(SUM(penerimaan), 0) AS realisasi,
+                COALESCE(SUM(pengeluaran), 0) AS setor_sts
+         FROM rev_bku_sts WHERE 1=1 ${revBlnSql}`
+      ).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_bayar), 0) AS total FROM rev_kasir_harian WHERE 1=1 ${revBlnSql}`).first(),
+      env.DB.prepare(
+        `SELECT CAST(substr(tanggal, 6, 2) AS INTEGER) AS bulan, COALESCE(SUM(penerimaan), 0) AS total
+         FROM rev_bku_sts GROUP BY bulan ORDER BY bulan ASC`
+      ).all(),
+    ]);
+
+    const revTarget = Number(revPaguRow?.target) || 0;
+    const revReal = Number(revBkuRow?.realisasi) || Number(revKasirRow?.total) || 0;
+    const revPersen = revTarget > 0 ? Math.min(100, Math.round((revReal / revTarget) * 1000) / 10) : 0;
+
+    // Modul C: Barang & Jasa
+    const bjDanaSql = dana === 'BLUD' ? "AND sumber_dana = 'BLUD'" : dana === 'NON_BLUD' ? "AND sumber_dana != 'BLUD'" : '';
+    const bjBlnSql = bulan > 0 ? `AND substr(tgl_kwitansi, 6, 2) = '${blnPad}'` : '';
+    const [bjRow, bjMonthlyRes] = await Promise.all([
+      env.DB.prepare(
+        `SELECT COUNT(*) AS cnt,
+                COALESCE(SUM(total_bruto), 0) AS bruto,
+                COALESCE(SUM(ppn + phr + pph22), 0) AS pajak,
+                COALESCE(SUM(netto), 0) AS netto
+         FROM bj_transaksi_spj WHERE 1=1 ${bjDanaSql} ${bjBlnSql}`
+      ).first(),
+      env.DB.prepare(
+        `SELECT CAST(substr(tgl_kwitansi, 6, 2) AS INTEGER) AS bulan, COALESCE(SUM(total_bruto), 0) AS total
+         FROM bj_transaksi_spj WHERE tgl_kwitansi IS NOT NULL ${bjDanaSql}
+         GROUP BY bulan ORDER BY bulan ASC`
+      ).all(),
+    ]);
+
+    // Modul D: SPP, SPM & SKPB BLUD
+    const sppBlnSql = bulan > 0 ? `AND substr(tgl_spp, 6, 2) = '${blnPad}'` : '';
+    const [sppPaguRow, sppSpdRow, sppHdrRow] = await Promise.all([
+      env.DB.prepare('SELECT COALESCE(SUM(pagu), 0) AS pagu FROM spp_rekening_pagu').first(),
+      env.DB.prepare('SELECT COALESCE(SUM(dana_masuk), 0) AS spd FROM spp_spd').first(),
+      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_belanja), 0) AS realisasi FROM spp_header WHERE 1=1 ${sppBlnSql}`).first(),
+    ]);
+    const sppPagu = dana === 'NON_BLUD' ? 0 : Number(sppPaguRow?.pagu) || 0;
+    const sppSpd = dana === 'NON_BLUD' ? 0 : Number(sppSpdRow?.spd) || 0;
+    const sppReal = dana === 'NON_BLUD' ? 0 : Number(sppHdrRow?.realisasi) || 0;
+    const sppPersen = sppPagu > 0 ? Math.min(100, Math.round((sppReal / sppPagu) * 1000) / 10) : 0;
+
+    // Seri 12 bulan untuk grafik batang
+    const monthly = Array.from({ length: 12 }, (_, i) => ({
+      bulan: i + 1,
+      pengeluaran: 0,
+      penerimaan: 0,
+      barjas: 0,
+    }));
+    for (const r of expMonthlyRes.results || []) {
+      const idx = Number(r.bulan) - 1;
+      if (idx >= 0 && idx < 12) monthly[idx].pengeluaran = Number(r.total) || 0;
+    }
+    for (const r of revMonthlyRes.results || []) {
+      const idx = Number(r.bulan) - 1;
+      if (idx >= 0 && idx < 12) monthly[idx].penerimaan = Number(r.total) || 0;
+    }
+    for (const r of bjMonthlyRes.results || []) {
+      const idx = Number(r.bulan) - 1;
+      if (idx >= 0 && idx < 12) monthly[idx].barjas = Number(r.total) || 0;
+    }
+
+    return jsonResponse(
+      {
+        filter: { dana, bulan, tahun },
+        modules: {
+          pengeluaran: {
+            pagu: expPagu,
+            realisasi: expReal,
+            sisa: expPagu - expReal,
+            persen: expPersen,
+            jumlahTrx: Number(expTrxRow?.cnt) || 0,
+            pajak: Number(expTrxRow?.pajak) || 0,
+          },
+          penerimaan: {
+            target: revTarget,
+            realisasi: revReal,
+            setorSts: Number(revBkuRow?.setor_sts) || 0,
+            persen: revPersen,
+            jumlahPasien: Number(revKasirRow?.cnt) || 0,
+          },
+          barjas: {
+            jumlahSpj: Number(bjRow?.cnt) || 0,
+            bruto: Number(bjRow?.bruto) || 0,
+            pajak: Number(bjRow?.pajak) || 0,
+            netto: Number(bjRow?.netto) || 0,
+          },
+          spp: {
+            pagu: sppPagu,
+            spd: sppSpd,
+            realisasi: sppReal,
+            sisa: sppPagu - sppReal,
+            persen: sppPersen,
+            jumlahSpp: dana === 'NON_BLUD' ? 0 : Number(sppHdrRow?.cnt) || 0,
+          },
+        },
+        monthly,
+      },
+      200,
+      request,
+      env
+    );
+  }
+
   // Setup Super Admin Pertama Kali (Hanya aktif saat tabel users masih kosong!)
   if (method === 'POST' && path === '/api/setup/bootstrap') {
     const countRow = await env.DB.prepare('SELECT COUNT(*) AS count FROM users').first();

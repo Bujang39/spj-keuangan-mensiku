@@ -51,6 +51,8 @@
     users: [],
     auditLogs: [],
     editingUser: null,
+    overview: null,
+    overviewFilter: { dana: 'SEMUA', bulan: 0 },
   };
 
   function el(id) {
@@ -180,6 +182,7 @@
 
       state.view = 'portal';
       render();
+      loadPortalOverview();
     } catch (err) {
       el('app').innerHTML = `
         <div class="auth-wrap">
@@ -243,6 +246,17 @@
     }
   }
 
+  async function loadPortalOverview() {
+    try {
+      const { dana, bulan } = state.overviewFilter;
+      const ov = await window.SPJ_API.get(`/api/public/overview?dana=${encodeURIComponent(dana)}&bulan=${bulan}`);
+      state.overview = ov;
+      if (state.view === 'portal') render();
+    } catch {
+      // Tetap tampilkan kartu portal meski overview gagal dimuat
+    }
+  }
+
   async function doLogout() {
     try {
       await window.SPJ_API.post('/api/auth/logout', {});
@@ -255,6 +269,7 @@
     state.appSummary = null;
     state.view = 'portal';
     render();
+    loadPortalOverview();
     toast('Berhasil keluar dari sesi.', 'success');
   }
 
@@ -295,26 +310,132 @@
          <button class="btn btn-light btn-sm" data-action="logout">Keluar</button>`
       : `<button class="btn btn-light btn-sm" data-open-login="PORTAL">⚙ Login Super Admin</button>`;
 
+    const f = state.overviewFilter;
+    const ov = state.overview;
+    const mods = ov?.modules || {};
+    const exp = mods.pengeluaran || { pagu: 0, realisasi: 0, sisa: 0, persen: 0, jumlahTrx: 0 };
+    const rev = mods.penerimaan || { target: 0, realisasi: 0, setorSts: 0, persen: 0, jumlahPasien: 0 };
+    const bj = mods.barjas || { jumlahSpj: 0, bruto: 0, pajak: 0, netto: 0 };
+    const spp = mods.spp || { pagu: 0, spd: 0, realisasi: 0, persen: 0, jumlahSpp: 0 };
+
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+    const monthFull = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const monthOpts = `<option value="0" ${f.bulan === 0 ? 'selected' : ''}>Semua Bulan (TA ${esc(state.portal.instansi?.TAHUN_ANGGARAN || '2026')})</option>` +
+      monthFull.map((nm, i) => `<option value="${i + 1}" ${f.bulan === i + 1 ? 'selected' : ''}>${nm}</option>`).join('');
+
+    const series = ov?.monthly || Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, pengeluaran: 0, penerimaan: 0, barjas: 0 }));
+    const maxVal = Math.max(1, ...series.flatMap((m) => [m.pengeluaran, m.penerimaan, m.barjas]));
+    const barsHtml = series.map((m, idx) => {
+      const hExp = Math.round((m.pengeluaran / maxVal) * 100);
+      const hRev = Math.round((m.penerimaan / maxVal) * 100);
+      const hBj = Math.round((m.barjas / maxVal) * 100);
+      return `
+        <div class="bar-col">
+          <div class="bar-group">
+            <div class="bar bar-exp" style="height:${m.pengeluaran ? Math.max(4, hExp) : 2}%" title="Pengeluaran ${monthFull[idx]}: ${formatRupiah(m.pengeluaran)}"></div>
+            <div class="bar bar-rev" style="height:${m.penerimaan ? Math.max(4, hRev) : 2}%" title="Penerimaan ${monthFull[idx]}: ${formatRupiah(m.penerimaan)}"></div>
+            <div class="bar bar-bj"  style="height:${m.barjas ? Math.max(4, hBj) : 2}%" title="Barang & Jasa ${monthFull[idx]}: ${formatRupiah(m.barjas)}"></div>
+          </div>
+          <span class="bar-label">${monthNames[idx]}</span>
+        </div>
+      `;
+    }).join('');
+
+    const filterBar = `
+      <div class="portal-filter-bar">
+        <div class="inline-actions">
+          <strong style="font-size:13px;color:#0f172a;">Filter Sumber Dana:</strong>
+          <div class="filter-pills">
+            <button type="button" class="filter-pill ${f.dana === 'SEMUA' ? 'active' : ''}" data-ov-dana="SEMUA">✨ Semua Dana</button>
+            <button type="button" class="filter-pill ${f.dana === 'BLUD' ? 'active' : ''}" data-ov-dana="BLUD">💚 BLUD</button>
+            <button type="button" class="filter-pill ${f.dana === 'NON_BLUD' ? 'active' : ''}" data-ov-dana="NON_BLUD">💙 NON BLUD</button>
+          </div>
+        </div>
+        <div class="inline-actions">
+          <strong style="font-size:13px;color:#0f172a;">Periode:</strong>
+          <select id="ov-month-select" class="portal-month-select">${monthOpts}</select>
+        </div>
+      </div>
+    `;
+
+    const kpiHtml = `
+      <section class="lux-kpi-grid">
+        <div class="lux-card lux-emerald">
+          <div class="lux-head">
+            <span class="lux-label">A • SPJ Pengeluaran</span>
+            <span class="lux-pct">${exp.persen}%</span>
+          </div>
+          <div class="lux-value">${formatRupiah(exp.realisasi)}</div>
+          <div class="lux-sub">Pagu: ${formatRupiah(exp.pagu)} • ${exp.jumlahTrx} transaksi</div>
+          <div class="lux-bar-bg"><div class="lux-bar-fill" style="width:${exp.persen}%"></div></div>
+        </div>
+
+        <div class="lux-card lux-royal">
+          <div class="lux-head">
+            <span class="lux-label">B • SPJ Penerimaan</span>
+            <span class="lux-pct">${rev.persen}%</span>
+          </div>
+          <div class="lux-value">${formatRupiah(rev.realisasi)}</div>
+          <div class="lux-sub">Target: ${formatRupiah(rev.target)} • ${rev.jumlahPasien} pasien</div>
+          <div class="lux-bar-bg"><div class="lux-bar-fill" style="width:${rev.persen}%"></div></div>
+        </div>
+
+        <div class="lux-card lux-amber">
+          <div class="lux-head">
+            <span class="lux-label">C • Belanja Barang &amp; Jasa</span>
+            <span class="lux-pct">${bj.jumlahSpj} SPJ</span>
+          </div>
+          <div class="lux-value">${formatRupiah(bj.bruto)}</div>
+          <div class="lux-sub">Netto: ${formatRupiah(bj.netto)} • Pajak: ${formatRupiah(bj.pajak)}</div>
+          <div class="lux-bar-bg"><div class="lux-bar-fill" style="width:${bj.bruto > 0 ? 100 : 0}%"></div></div>
+        </div>
+
+        <div class="lux-card lux-violet">
+          <div class="lux-head">
+            <span class="lux-label">D • SPP, SPM &amp; SKPB BLUD</span>
+            <span class="lux-pct">${spp.persen}%</span>
+          </div>
+          <div class="lux-value">${formatRupiah(spp.realisasi)}</div>
+          <div class="lux-sub">Pagu: ${formatRupiah(spp.pagu)} • ${spp.jumlahSpp} dokumen</div>
+          <div class="lux-bar-bg"><div class="lux-bar-fill" style="width:${spp.persen}%"></div></div>
+        </div>
+      </section>
+    `;
+
+    const chartHtml = `
+      <section class="chart-card">
+        <div class="chart-head">
+          <h3>📊 Grafik Capaian Realisasi Bulanan (${esc(f.dana === 'SEMUA' ? 'Semua Dana' : f.dana.replace('_', ' '))})</h3>
+          <div class="chart-legend">
+            <span><i class="legend-dot" style="background:#0f766e"></i>Pengeluaran</span>
+            <span><i class="legend-dot" style="background:#2563eb"></i>Penerimaan</span>
+            <span><i class="legend-dot" style="background:#d97706"></i>Barang &amp; Jasa</span>
+          </div>
+        </div>
+        <div class="bar-chart">${barsHtml}</div>
+      </section>
+    `;
+
     const cards = APPS.map((app) => `
-      <article class="app-card">
+      <article class="app-card app-card-${esc(app.code)}">
         <div class="app-card-head">
           <span class="app-badge">${esc(app.badge)}</span>
           <span class="app-lock">🔒 Wajib Login</span>
         </div>
         <h2>${esc(app.title)}</h2>
         <p>${esc(app.desc)}</p>
-        <button class="btn btn-primary" data-open-login="${esc(app.code)}">Masuk ${esc(app.badge)}</button>
+        <button class="btn btn-mod-${esc(app.code)}" data-open-login="${esc(app.code)}">Masuk ${esc(app.badge)}</button>
       </article>
     `).join('');
 
     return `
       <div class="container">
         ${renderTopbar(actions)}
-        <div class="notice">
-          Pilih aplikasi di bawah untuk masuk. Setiap aplikasi memiliki pintu login dan dashboard masing-masing. Pengaturan akun, hak akses, data master bersama, serta logo/cap/TTD dikelola oleh <strong>Super Admin</strong>.
-        </div>
+        ${filterBar}
+        ${kpiHtml}
+        ${chartHtml}
         <section class="grid-apps">${cards}</section>
-        <p class="footer-note">Powered by BYOH TM • Cloudflare Workers + D1 • Auto-Deploy GitHub Pages/Cloudflare Pages (bujang39)</p>
+        <p class="footer-note">Powered by BYOH TM • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
       </div>
     `;
   }
@@ -720,9 +841,25 @@
           openAdminPanel();
         } else {
           render();
+          if (state.view === 'portal') loadPortalOverview();
         }
       });
     });
+
+    document.querySelectorAll('[data-ov-dana]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.overviewFilter.dana = btn.dataset.ovDana;
+        loadPortalOverview();
+      });
+    });
+
+    const ovMonth = el('ov-month-select');
+    if (ovMonth) {
+      ovMonth.addEventListener('change', () => {
+        state.overviewFilter.bulan = Number(ovMonth.value) || 0;
+        loadPortalOverview();
+      });
+    }
 
     document.querySelectorAll('[data-open-login]').forEach((btn) => {
       btn.addEventListener('click', () => {

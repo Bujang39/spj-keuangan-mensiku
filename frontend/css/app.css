@@ -614,3 +614,267 @@ th {
     max-width: 100%;
   }
 }
+
+/* ==========================================================================
+   LUXURY COLORFUL PORTAL DASHBOARD (CAPAIAN REALISASI + GRAFIK 12 BULAN)
+   ========================================================================== */
+
+.portal-filter-bar {
+  background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.22);
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.filter-pill {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #334155;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.filter-pill:hover {
+  border-color: #0f766e;
+  color: #0f766e;
+}
+
+.filter-pill.active {
+  background: linear-gradient(135deg, #0f172a 0%, #0f766e 100%);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 6px 14px -6px rgba(15, 118, 110, 0.55);
+}
+
+.portal-month-select {
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  color: #0f172a;
+  background: #fff;
+  min-width: 195px;
+}
+
+.lux-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.lux-card {
+  border-radius: 18px;
+  padding: 20px;
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 14px 30px -14px rgba(15, 23, 42, 0.35);
+  transition: transform 0.18s ease;
+}
+
+.lux-card:hover {
+  transform: translateY(-3px);
+}
+
+.lux-card::after {
+  content: "";
+  position: absolute;
+  top: -30px;
+  right: -30px;
+  width: 110px;
+  height: 110px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  pointer-events: none;
+}
+
+.lux-emerald { background: linear-gradient(135deg, #065f46 0%, #0d9488 55%, #14b8a6 100%); }
+.lux-royal   { background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 55%, #38bdf8 100%); }
+.lux-amber   { background: linear-gradient(135deg, #92400e 0%, #d97706 55%, #f59e0b 100%); }
+.lux-violet  { background: linear-gradient(135deg, #4c1d95 0%, #7c3aed 55%, #a78bfa 100%); }
+
+.lux-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.lux-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  opacity: 0.9;
+}
+
+.lux-pct {
+  font-size: 13px;
+  font-weight: 800;
+  background: rgba(255, 255, 255, 0.22);
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.lux-value {
+  font-size: 22px;
+  font-weight: 800;
+  margin-bottom: 4px;
+  letter-spacing: -0.3px;
+}
+
+.lux-sub {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-bottom: 12px;
+}
+
+.lux-bar-bg {
+  height: 8px;
+  background: rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.lux-bar-fill {
+  height: 100%;
+  background: #ffffff;
+  border-radius: 999px;
+  transition: width 0.45s ease;
+}
+
+/* Grafik Batang 12 Bulan */
+.chart-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  padding: 18px 20px;
+  margin-bottom: 22px;
+  box-shadow: 0 10px 28px -16px rgba(15, 23, 42, 0.16);
+}
+
+.chart-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.chart-head h3 {
+  margin: 0;
+  font-size: 15.5px;
+}
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 12px;
+  color: #475569;
+  font-weight: 600;
+}
+
+.legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: middle;
+}
+
+.bar-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(26px, 1fr));
+  gap: 8px;
+  align-items: end;
+  height: 190px;
+  padding: 10px 6px 4px;
+  border-bottom: 1.5px solid #e2e8f0;
+  overflow-x: auto;
+}
+
+.bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.bar-group {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 150px;
+}
+
+.bar {
+  flex: 1;
+  max-width: 14px;
+  min-height: 2px;
+  border-radius: 4px 4px 0 0;
+  transition: height 0.35s ease, opacity 0.15s ease;
+}
+
+.bar:hover { opacity: 0.8; }
+.bar-exp { background: linear-gradient(180deg, #14b8a6, #0f766e); }
+.bar-rev { background: linear-gradient(180deg, #38bdf8, #1d4ed8); }
+.bar-bj  { background: linear-gradient(180deg, #f59e0b, #b45309); }
+
+.bar-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+/* Aksen warna kartu akses 4 modul */
+.app-card-PENGELUARAN { border-top: 4px solid #0d9488; }
+.app-card-PENERIMAAN  { border-top: 4px solid #2563eb; }
+.app-card-BARJAS      { border-top: 4px solid #d97706; }
+.app-card-SPP         { border-top: 4px solid #7c3aed; }
+
+.btn-mod-PENGELUARAN { background: linear-gradient(135deg, #0f766e, #14b8a6); color: #fff; }
+.btn-mod-PENERIMAAN  { background: linear-gradient(135deg, #1d4ed8, #3b82f6); color: #fff; }
+.btn-mod-BARJAS      { background: linear-gradient(135deg, #b45309, #f59e0b); color: #fff; }
+.btn-mod-SPP         { background: linear-gradient(135deg, #6d28d9, #8b5cf6); color: #fff; }
+
+@media (max-width: 768px) {
+  .lux-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .portal-month-select {
+    width: 100%;
+  }
+  .bar-chart {
+    height: 150px;
+  }
+  .bar-group {
+    height: 115px;
+  }
+}
