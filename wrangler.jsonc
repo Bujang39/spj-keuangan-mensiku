@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "spj-keuangan-terpadu",
+  "name": "spj-keuangan-mensiku",
   "compatibility_date": "2026-12-17",
   "observability": {
     "enabled": true
