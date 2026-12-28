@@ -358,6 +358,35 @@
       </div>
     `;
 
+    const totalPaguAll = exp.pagu || 0;
+    const totalRealAll = exp.realisasi || 0;
+    const totalSisaAll = totalPaguAll - totalRealAll;
+    const totalPctAll = totalPaguAll > 0 ? Math.min(100, (totalRealAll / totalPaguAll) * 100).toFixed(1) : '0.0';
+    const labelFilter = f.dana === 'SEMUA' ? 'Semua Dana' : f.dana.replace('_', ' ');
+    const labelBulan = f.bulan === 0 ? 'Tahunan' : monthFull[f.bulan - 1];
+
+    const heroHtml = `
+      <section class="hero-summary-grid">
+        <div class="hero-card hero-gold">
+          <span class="hero-label">💰 Jumlah Pagu Anggaran (${esc(labelFilter)})</span>
+          <strong class="hero-value">${formatRupiah(totalPaguAll)}</strong>
+          <span class="hero-meta">Total anggaran terdaftar pada Modul Pengeluaran</span>
+        </div>
+        <div class="hero-card hero-cyan">
+          <span class="hero-label">📈 Total Realisasi (${esc(labelBulan)})</span>
+          <strong class="hero-value">${formatRupiah(totalRealAll)}</strong>
+          <span class="hero-meta">Capaian serapan: <b style="color:#22d3ee">${totalPctAll}%</b> • ${exp.jumlahTrx} transaksi</span>
+        </div>
+        <div class="hero-card hero-rose">
+          <span class="hero-label">🏦 Sisa Pagu Anggaran</span>
+          <strong class="hero-value">${formatRupiah(totalSisaAll)}</strong>
+          <div class="lux-bar-bg" style="margin-top:4px;height:7px;">
+            <div class="lux-bar-fill" style="width:${totalPctAll}%;background:linear-gradient(90deg,#10b981,#22d3ee);"></div>
+          </div>
+        </div>
+      </section>
+    `;
+
     const kpiHtml = `
       <section class="lux-kpi-grid">
         <div class="lux-card lux-emerald">
@@ -432,6 +461,7 @@
       <div class="container">
         ${renderTopbar(actions)}
         ${filterBar}
+        ${heroHtml}
         ${kpiHtml}
         ${chartHtml}
         <section class="grid-apps">${cards}</section>
