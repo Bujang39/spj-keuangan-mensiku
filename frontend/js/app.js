@@ -435,7 +435,7 @@
         ${kpiHtml}
         ${chartHtml}
         <section class="grid-apps">${cards}</section>
-        <p class="footer-note">Powered by BYOH TM • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
+        <p class="footer-note">Powered by <a href="https://byohtm.net" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:700;text-decoration:none;">BYOH TM</a> • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
       </div>
     `;
   }
