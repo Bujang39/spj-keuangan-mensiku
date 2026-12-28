@@ -55,9 +55,10 @@ body {
 }
 
 .container {
-  max-width: 1180px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 24px 18px 48px;
+  padding: 16px 20px 44px;
 }
 
 .topbar {
@@ -503,3 +504,113 @@ th {
 .text-muted { color: var(--muted); font-size: 12.5px; }
 .mt-12 { margin-top: 12px; }
 .mt-18 { margin-top: 18px; }
+
+/* Mobile & HP Responsive (Khususnya Menu Input Kasir Modul B & Portal) */
+.table-wrap {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 10px 10px 36px;
+  }
+
+  .topbar {
+    padding: 14px 14px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+  }
+
+  .brand-logo,
+  .brand-logo-placeholder {
+    width: 38px;
+    height: 38px;
+  }
+
+  .brand-text h1 {
+    font-size: 16px;
+  }
+
+  .brand-text p {
+    font-size: 11.5px;
+  }
+
+  .topbar-actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .topbar-actions .btn {
+    padding: 7px 11px;
+    font-size: 12px;
+  }
+
+  .card {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .metric-card {
+    padding: 12px;
+  }
+
+  .metric-card strong {
+    font-size: 15px;
+    word-break: break-word;
+  }
+
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 4px;
+    gap: 6px;
+  }
+
+  .tab-btn {
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 9px 12px;
+    font-size: 12.5px;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr !important;
+    gap: 10px;
+  }
+
+  .field input,
+  .field select,
+  .field textarea {
+    min-height: 44px;
+    font-size: 16px;
+    padding: 10px 12px;
+  }
+
+  form .btn-primary {
+    width: 100%;
+    min-height: 46px;
+    font-size: 14.5px;
+  }
+
+  th, td {
+    padding: 8px 8px;
+    font-size: 12px;
+  }
+
+  .toast-root {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+  }
+
+  .toast {
+    max-width: 100%;
+  }
+}
