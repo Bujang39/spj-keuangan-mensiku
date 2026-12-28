@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+.wrangler/
+.dev.vars
+
+# Data impor lokal (jangan di-push ke repo GitHub publik!)
+backend/migrations/0003_import_data.sql
+
+# Build / temporary
+dist/
+*.log
+.DS_Store
+Thumbs.db

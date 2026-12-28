@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "spj-keuangan-api",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-28",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "spj-keuangan-mensiku",
+      "database_id": "67cc1055-2c6e-4fe0-b8fc-8cc4485c002a"
+    }
+  ],
+  "vars": {
+    "ALLOWED_ORIGINS": "http://localhost:8788,http://127.0.0.1:8788,https://spj-keuangan-mensiku.pages.dev",
+    "SESSION_TTL_HOURS": "12",
+    "APP_ENV": "production"
+  }
+}
