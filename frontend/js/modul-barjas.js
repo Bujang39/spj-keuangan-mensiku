@@ -67,19 +67,54 @@
       hint: 'Format Tanda Terima Pembayaran dengan kotak Lunas Bayar & TTD Bendahara di pojok kanan atas.',
       style: 'background:linear-gradient(135deg,#f3e8ff,#e9d5ff)!important;color:#581c87!important;font-weight:700;',
     },
+    {
+      tab: 'honor',
+      icon: '👥',
+      label: '6. Honor & Kontrak BLUD',
+      title: 'Belanja Honorarium & Tenaga Kontrak BLUD',
+      jenisSpj: 'Honor & Kontrak BLUD',
+      defaultTipe: 'SWAKELOLA',
+      defaultSkema: 'Non-Pajak / Swakelola',
+      placeholder: 'Contoh: Belanja Honorarium PPTK, Admin & Bendahara Bulan...',
+      hint: 'Lengkapi daftar penerima di bawah untuk langsung mencetak Daftar Rincian Penerimaan (TTD) & Daftar Transfer Bank.',
+      style: 'background:linear-gradient(135deg,#ffedd5,#fed7aa)!important;color:#7c2d12!important;font-weight:700;',
+    },
   ];
+
+  const HONOR_LS_KEY = 'spj_mensiku_honor_penerima_v1';
+  function loadHonorRows() {
+    try {
+      const raw = localStorage.getItem(HONOR_LS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length) return parsed;
+      }
+    } catch (_) {}
+    return [
+      { nama: '', nip: '', pangkat: '', jabatan: 'Pejabat Pembuat Komitmen (PPK)', noRek: '', jmlBulan: 1, tarifBulan: 0, pph21Persen: 5 },
+      { nama: '', nip: '', pangkat: '', jabatan: 'Pejabat Pelaksana Teknis Kegiatan (PPTK)', noRek: '', jmlBulan: 1, tarifBulan: 0, pph21Persen: 5 },
+      { nama: '', nip: '', pangkat: '', jabatan: 'Bendahara Pengeluaran Pembantu', noRek: '', jmlBulan: 1, tarifBulan: 0, pph21Persen: 5 },
+    ];
+  }
+  function saveHonorRows(rows) {
+    try { localStorage.setItem(HONOR_LS_KEY, JSON.stringify(rows)); } catch (_) {}
+  }
 
   let mState = {
     data: null,
-    activeTab: 'dashboard', // dashboard | barjas | mamin | tagihan | pmt | master | print
+    activeTab: 'dashboard', // dashboard | barjas | mamin | tagihan | pmt | honor | master | print
     isAdmin: false,
     selectedSpjId: null,
     selectedYear: null,
     filterDana: 'SEMUA', // SEMUA | BLUD | BOK
     filterBulanDari: 1,
     filterBulanSampai: 12,
-    docType: 'KWITANSI_SWAKELOLA', // KWITANSI_PENYEDIA | KWITANSI_SWAKELOLA | BAP | BAST | REKAP
+    docType: 'KWITANSI_SWAKELOLA', // KWITANSI_PENYEDIA | KWITANSI_SWAKELOLA | BAP | BAST | REKAP | DAFTAR_HONOR | DAFTAR_TRANSFER
     draftItems: [{ namaBarang: '', merk: '-', volume: 1, satuan: 'Paket', hargaSatuan: 0 }],
+    honorRows: loadHonorRows(),
+    honorPeriode: 'JANUARI S/D DESEMBER 2026',
+    honorKodeRek: '5.1.01.03.07.0001',
+    honorJudul: 'HONORARIUM KPA, PPTK, ADMIN, PPK DAN BENDAHARA',
     toast: () => {},
   };
 
@@ -123,6 +158,7 @@
   function classifySpj(t) {
     const j = String(t.jenisSpj || '').toLowerCase();
     const u = String(t.uraianPekerjaan || '').toLowerCase();
+    if (j.includes('honor') || j.includes('kontrak') || j.includes('insentif') || j.includes('gaji') || u.includes('honorarium') || u.includes('kontrak blud') || u.includes('insentif ukm')) return 'honor';
     if (j.includes('makan') || j.includes('mamin') || u.includes('makan') || u.includes('mamin') || u.includes('snack')) return 'mamin';
     if (j.includes('tagihan') || j.includes('langganan') || u.includes('pdam') || u.includes('listrik') || u.includes('internet') || u.includes('epuskesmas') || u.includes('e-puskesmas') || u.includes('langganan')) return 'tagihan';
     if (j.includes('pmt') || j.includes('kwitansi') || u.includes('pmt') || u.includes('pangan lokal') || String(t.tipeBelanja).toUpperCase() === 'KWITANSI_SAJA') return 'pmt';
@@ -227,6 +263,153 @@
     const d = mState.data;
     const m = d.meta;
     const a = m.assets || {};
+
+    // 6. DAFTAR RINCIAN PENERIMAAN HONORARIUM / KONTRAK BLUD (Landscape — sesuai contoh Tebidah disesuaikan ke Mensiku)
+    if (mState.docType === 'DAFTAR_HONOR') {
+      let totHonor = 0, totPph = 0, totBersih = 0;
+      const rows = (mState.honorRows || []).map((r, i) => {
+        const jmlBln = Number(r.jmlBulan) || 0;
+        const tarif = Number(r.tarifBulan) || 0;
+        const total = jmlBln * tarif;
+        const pph = Math.round(total * ((Number(r.pph21Persen) || 0) / 100));
+        const bersih = total - pph;
+        totHonor += total; totPph += pph; totBersih += bersih;
+        return `
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td style="line-height:1.3;">
+              <b>${esc(r.nama || '-')}</b>
+              ${r.nip ? `<br>NIP. ${esc(r.nip)}` : ''}
+              ${r.pangkat ? `<br>${esc(r.pangkat)}` : ''}
+            </td>
+            <td>${esc(r.jabatan || '-')}</td>
+            <td class="center" style="white-space:nowrap;">${esc(r.noRek || '-')}</td>
+            <td class="center">${jmlBln}</td>
+            <td class="num">${fmtDecZero(tarif)}</td>
+            <td class="num">${fmtDecZero(total)}</td>
+            <td class="num">${fmtDecZero(pph)}</td>
+            <td class="num"><b>${fmtDecZero(bersih)}</b></td>
+            <td style="padding:10px 6px;white-space:nowrap;">${i + 1}. ........................</td>
+          </tr>`;
+      }).join('');
+
+      return `
+        <div style="text-align:center;font-weight:800;font-size:10.2pt;margin-bottom:6px;">
+          DAFTAR RINCIAN PENERIMAAN ${esc(mState.honorJudul)} ${esc(m.puskesmas)} KABUPATEN SINTANG TAHUN ${esc(m.tahun)}
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:8.2pt;margin-bottom:6px;">
+          <div><b>${esc(m.puskesmas)}</b><br><b>BULAN : ${esc(mState.honorPeriode)}</b></div>
+          <div style="text-align:right;align-self:flex-end;"><b>Kode Rek : &nbsp; ${esc(mState.honorKodeRek)}</b></div>
+        </div>
+        <table class="doc-table" style="font-size:7.6pt;">
+          <thead>
+            <tr>
+              <th rowspan="2" style="width:28px;">NO</th>
+              <th rowspan="2" style="width:170px;">NAMA</th>
+              <th rowspan="2" style="width:140px;">JABATAN</th>
+              <th rowspan="2" style="width:92px;">NOMOR<br>REKENING</th>
+              <th colspan="2">JUMLAH HONORARIUM</th>
+              <th rowspan="2" style="width:88px;">TOTAL<br>HONORARIUM<br>(RP)</th>
+              <th rowspan="2" style="width:76px;">PPh 21</th>
+              <th rowspan="2" style="width:94px;">JUMLAH BERSIH<br>YANG DITERIMA<br>(Rp)</th>
+              <th rowspan="2" style="width:105px;">TANDA TANGAN</th>
+            </tr>
+            <tr>
+              <th style="width:36px;">BLN</th>
+              <th style="width:80px;">PERBULAN (RP)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="col-num-row"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7=(5x6)</td><td>8</td><td>9=(7-8)</td><td>10</td></tr>
+            ${rows}
+            <tr class="row-subtotal">
+              <td colspan="6" class="center"><b>JUMLAH</b></td>
+              <td class="num"><b>${fmtDecZero(totHonor)}</b></td>
+              <td class="num"><b>${fmtDecZero(totPph)}</b></td>
+              <td class="num"><b>${fmtDecZero(totBersih)}</b></td>
+              <td></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ttd-grid" style="margin-top:20px;">
+          <div class="ttd-col">
+            <div>Mengetahui :</div>
+            <div><b>KEPALA ${esc(m.puskesmas)}</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+            <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+            <div>${esc(m.kpa?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+          </div>
+          <div class="ttd-col">
+            <div>${esc(m.kotaTtd || 'Binjai Hulu')}, ${esc(fmtTglIndo(new Date().toISOString().slice(0, 10)))}</div>
+            <div><b>Bendahara Pengeluaran Pembantu</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.ttdBendahara)}</div>
+            <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
+            <div>${esc(m.bendahara?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 7. DAFTAR TRANSFER HONOR / KONTRAK BLUD (Portrait — sesuai gambar 2)
+    if (mState.docType === 'DAFTAR_TRANSFER') {
+      let totBersih = 0;
+      const rows = (mState.honorRows || []).map((r, i) => {
+        const total = (Number(r.jmlBulan) || 0) * (Number(r.tarifBulan) || 0);
+        const pph = Math.round(total * ((Number(r.pph21Persen) || 0) / 100));
+        const bersih = total - pph;
+        totBersih += bersih;
+        return `
+          <tr>
+            <td class="center" style="height:24px;">${i + 1}</td>
+            <td><b>${esc(r.nama || '-')}</b></td>
+            <td class="center" style="white-space:nowrap;">${esc(r.noRek || '-')}</td>
+            <td class="num"><b>Rp ${fmtDecZero(bersih)}</b></td>
+          </tr>`;
+      }).join('');
+      return `
+        ${renderKopHtml(m)}
+        <div style="text-align:center;font-weight:800;font-size:10.5pt;margin:6px 0 12px;">
+          DAFTAR TRANSFER ${esc(mState.honorJudul)}<br>${esc(m.puskesmas)} BULAN ${esc(mState.honorPeriode)}
+        </div>
+        <table class="doc-table" style="font-size:9pt;">
+          <thead>
+            <tr>
+              <th style="width:42px;padding:7px 4px;">NO</th>
+              <th style="padding:7px 8px;">NAMA</th>
+              <th style="width:170px;padding:7px 6px;">NOMOR REKENING</th>
+              <th style="width:165px;padding:7px 6px;">JUMLAH TRANSFER</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows}
+            <tr class="row-subtotal">
+              <td colspan="3" class="center" style="padding:6px;"><b>JUMLAH TOTAL TRANSFER</b></td>
+              <td class="num" style="padding:6px;"><b>Rp ${fmtDecZero(totBersih)}</b></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="ttd-grid" style="margin-top:26px;">
+          <div class="ttd-col">
+            <div>Mengetahui :</div>
+            <div><b>KEPALA ${esc(m.puskesmas)}</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+            <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+            <div>${esc(m.kpa?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+          </div>
+          <div class="ttd-col">
+            <div>${esc(m.kotaTtd || 'Binjai Hulu')}, ${esc(fmtTglIndo(new Date().toISOString().slice(0, 10)))}</div>
+            <div><b>Bendahara Pengeluaran Pembantu</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.ttdBendahara)}</div>
+            <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
+            <div>${esc(m.bendahara?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>
+          </div>
+        </div>
+      `;
+    }
 
     if (mState.docType === 'REKAP') {
       const db = computeDashboard(d);
@@ -490,7 +673,59 @@
         </td>
       </tr>`).join('');
 
+    let totHonorSum = 0, totPphSum = 0, totBersihSum = 0;
+    const honorEditorHtml = catCfg.tab === 'honor' ? `
+      <div class="card no-print" style="margin-bottom:16px;">
+        <div class="inline-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <h3 style="margin:0;">📋 Daftar Penerima Honorarium / Kontrak BLUD (Untuk Cetak &amp; Transfer)</h3>
+          <div class="inline-actions" style="gap:6px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="bj-honor-add">+ Tambah Penerima</button>
+            <button type="button" class="btn btn-primary btn-sm" id="bj-honor-print-rincian">🖨 Cetak Daftar Terima</button>
+            <button type="button" class="btn btn-outline btn-sm" id="bj-honor-print-tf">🏦 Cetak Daftar Transfer</button>
+          </div>
+        </div>
+        <div class="form-grid" style="margin-bottom:10px;">
+          <div class="field"><label>Judul Daftar</label><input id="bj-honor-judul" value="${esc(mState.honorJudul)}"></div>
+          <div class="field"><label>Periode Bulan</label><input id="bj-honor-periode" value="${esc(mState.honorPeriode)}"></div>
+          <div class="field"><label>Kode Rekening</label><input id="bj-honor-koderek" value="${esc(mState.honorKodeRek)}"></div>
+        </div>
+        <div class="table-wrap">
+          <table style="font-size:12px;">
+            <thead>
+              <tr><th>No</th><th>Nama</th><th>NIP</th><th>Pangkat/Gol</th><th>Jabatan</th><th>No. Rek Bank</th><th>Bln</th><th>Tarif/Bln</th><th>PPh21%</th><th class="num">Bersih</th><th></th></tr>
+            </thead>
+            <tbody>
+              ${(mState.honorRows || []).map((r, i) => {
+                const tot = (Number(r.jmlBulan) || 0) * (Number(r.tarifBulan) || 0);
+                const pph = Math.round(tot * ((Number(r.pph21Persen) || 0) / 100));
+                const ber = tot - pph;
+                totHonorSum += tot; totPphSum += pph; totBersihSum += ber;
+                return `<tr>
+                  <td class="center">${i + 1}</td>
+                  <td><input data-h-idx="${i}" data-h-f="nama" value="${esc(r.nama)}" placeholder="Nama lengkap" style="width:140px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="nip" value="${esc(r.nip)}" placeholder="NIP" style="width:130px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="pangkat" value="${esc(r.pangkat)}" placeholder="Penata / IIIc" style="width:100px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="jabatan" value="${esc(r.jabatan)}" placeholder="Jabatan" style="width:140px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="noRek" value="${esc(r.noRek)}" placeholder="4025..." style="width:100px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="jmlBulan" type="number" value="${r.jmlBulan}" style="width:52px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="tarifBulan" type="number" value="${r.tarifBulan}" style="width:100px;padding:4px;"></td>
+                  <td><input data-h-idx="${i}" data-h-f="pph21Persen" type="number" step="0.5" value="${r.pph21Persen}" style="width:58px;padding:4px;"></td>
+                  <td class="num" style="white-space:nowrap;"><b>${fmtRp(ber)}</b></td>
+                  <td><button type="button" class="btn btn-danger btn-sm" data-h-rm="${i}">×</button></td>
+                </tr>`;
+              }).join('')}
+              <tr style="background:#f0fdfa;font-weight:700;">
+                <td colspan="9" class="num">Total Bruto: ${fmtRp(totHonorSum)} • PPh 21: ${fmtRp(totPphSum)} • Total Transfer Bersih:</td>
+                <td class="num" style="color:#0f766e;">${fmtRp(totBersihSum)}</td>
+                <td></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>` : '';
+
     return `
+      ${honorEditorHtml}
       <div class="card no-print">
         <div class="inline-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
           <h3 style="margin:0;">${catCfg.icon} ${esc(catCfg.title)}</h3>
@@ -574,8 +809,8 @@
           <div class="mod-sidebar-title">Menu Barang &amp; Jasa</div>
           <button class="mod-side-btn ${mState.activeTab === 'dashboard' ? 'active' : ''}" data-bj-tab="dashboard">📊 1. Dashboard &amp; Rekap 12 Bln</button>
           ${CAT_TABS.map((c) => `<button class="mod-side-btn ${mState.activeTab === c.tab ? 'active' : ''}" data-bj-tab="${c.tab}">${c.icon} ${esc(c.label)}</button>`).join('')}
-          <button class="mod-side-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 6. Penyedia &amp; Rekening</button>
-          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 7. Cetak Kwitansi / BA F4</button>
+          <button class="mod-side-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 7. Penyedia &amp; Rekening</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 8. Cetak Kwitansi / BA F4</button>
         </aside>
 
         <div class="mod-content">
@@ -733,13 +968,15 @@
                     <option value="BAP" ${mState.docType === 'BAP' ? 'selected' : ''}>3. Berita Acara Pembayaran / BAP (Portrait)</option>
                     <option value="BAST" ${mState.docType === 'BAST' ? 'selected' : ''}>4. Berita Acara Penyerahan Barang ke Pengelola (Portrait)</option>
                     <option value="REKAP" ${mState.docType === 'REKAP' ? 'selected' : ''}>5. Rekapitulasi SPJ Barang &amp; Jasa (Landscape)</option>
+                    <option value="DAFTAR_HONOR" ${mState.docType === 'DAFTAR_HONOR' ? 'selected' : ''}>6. Daftar Rincian Penerimaan Honor / Kontrak BLUD (Landscape)</option>
+                    <option value="DAFTAR_TRANSFER" ${mState.docType === 'DAFTAR_TRANSFER' ? 'selected' : ''}>7. Daftar Transfer Honor / Kontrak BLUD (Portrait)</option>
                   </select>
                 </div>
                 <div class="field" style="margin:0;grid-column:span 2"><label>Pilih SPJ</label><select id="bj-print-spj">${spjSelectOpts}</select></div>
                 <button class="btn btn-primary" id="bj-btn-print">🖨️ Cetak / PDF</button>
               </div>
               <div class="preview-stage">
-                <div id="bj-f4-paper" class="f4-paper ${mState.docType === 'REKAP' ? 'landscape' : 'portrait'}">
+                <div id="bj-f4-paper" class="f4-paper ${['REKAP', 'DAFTAR_HONOR'].includes(mState.docType) ? 'landscape' : 'portrait'}">
                   ${buildPrintHtml()}
                 </div>
               </div>
@@ -780,6 +1017,40 @@
     container.querySelector('#bj-btn-goto-rekap')?.addEventListener('click', () => {
       mState.activeTab = 'print';
       mState.docType = 'REKAP';
+      renderUI(container);
+    });
+
+    container.querySelector('#bj-honor-judul')?.addEventListener('input', (e) => { mState.honorJudul = e.target.value; });
+    container.querySelector('#bj-honor-periode')?.addEventListener('input', (e) => { mState.honorPeriode = e.target.value; });
+    container.querySelector('#bj-honor-koderek')?.addEventListener('input', (e) => { mState.honorKodeRek = e.target.value; });
+    container.querySelector('#bj-honor-add')?.addEventListener('click', () => {
+      mState.honorRows.push({ nama: '', nip: '', pangkat: '', jabatan: 'Tenaga Kontrak BLUD', noRek: '', jmlBulan: 1, tarifBulan: 0, pph21Persen: 0 });
+      saveHonorRows(mState.honorRows);
+      renderUI(container);
+    });
+    container.querySelectorAll('[data-h-rm]').forEach((b) => {
+      b.addEventListener('click', () => {
+        if (mState.honorRows.length > 1) mState.honorRows.splice(Number(b.dataset.hRm), 1);
+        saveHonorRows(mState.honorRows);
+        renderUI(container);
+      });
+    });
+    container.querySelectorAll('[data-h-idx]').forEach((inp) => {
+      inp.addEventListener('input', () => {
+        const i = Number(inp.dataset.hIdx);
+        const f = inp.dataset.hF;
+        mState.honorRows[i][f] = ['jmlBulan', 'tarifBulan', 'pph21Persen'].includes(f) ? Number(inp.value) || 0 : inp.value;
+        saveHonorRows(mState.honorRows);
+      });
+    });
+    container.querySelector('#bj-honor-print-rincian')?.addEventListener('click', () => {
+      mState.docType = 'DAFTAR_HONOR';
+      mState.activeTab = 'print';
+      renderUI(container);
+    });
+    container.querySelector('#bj-honor-print-tf')?.addEventListener('click', () => {
+      mState.docType = 'DAFTAR_TRANSFER';
+      mState.activeTab = 'print';
       renderUI(container);
     });
 
@@ -882,16 +1153,17 @@
     const updatePrint = () => {
       mState.docType = container.querySelector('#bj-print-type').value;
       mState.selectedSpjId = Number(container.querySelector('#bj-print-spj').value) || null;
+      const isLandscape = ['REKAP', 'DAFTAR_HONOR'].includes(mState.docType);
       const paper = container.querySelector('#bj-f4-paper');
-      paper.className = `f4-paper ${mState.docType === 'REKAP' ? 'landscape' : 'portrait'}`;
+      paper.className = `f4-paper ${isLandscape ? 'landscape' : 'portrait'}`;
       paper.innerHTML = buildPrintHtml();
       const pill = container.querySelector('.orient-pill');
-      if (pill) pill.textContent = `Orientasi: F4 ${mState.docType === 'REKAP' ? 'Landscape' : 'Portrait'}`;
+      if (pill) pill.textContent = `Orientasi: F4 ${isLandscape ? 'Landscape' : 'Portrait'}`;
     };
     container.querySelector('#bj-print-type')?.addEventListener('change', updatePrint);
     container.querySelector('#bj-print-spj')?.addEventListener('change', updatePrint);
     container.querySelector('#bj-btn-print')?.addEventListener('click', () => {
-      const isLandscape = mState.docType === 'REKAP';
+      const isLandscape = ['REKAP', 'DAFTAR_HONOR'].includes(mState.docType);
       let s = document.getElementById('spj-dynamic-page-style');
       if (!s) { s = document.createElement('style'); s.id = 'spj-dynamic-page-style'; document.head.appendChild(s); }
       s.textContent = `@media print { @page { size: F4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 12mm; } }`;
