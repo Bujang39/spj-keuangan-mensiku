@@ -49,7 +49,7 @@ async function buildBarjasDashboard(db) {
     db.prepare('SELECT key, value FROM master_instansi').all(),
     db.prepare('SELECT role_key, jabatan, nama, pangkat, nip, nomor_sk, tgl_sk FROM master_pejabat').all(),
     db.prepare('SELECT id, nama, nip, pangkat, jabatan, status FROM master_pegawai WHERE is_active = 1 ORDER BY nama ASC').all(),
-    db.prepare("SELECT asset_key, data_url FROM app_assets WHERE asset_key IN ('LOGO_PEMKAB','LOGO_PUSKESMAS','CAP_KAPUS','TTD_KAPUS','TTD_BENDAHARA_PENGELUARAN')").all(),
+    db.prepare("SELECT asset_key, data_url FROM app_assets WHERE asset_key IN ('LOGO_PEMKAB','LOGO_PUSKESMAS','CAP_KAPUS','TTD_KAPUS','TTD_BENDAHARA_PENGELUARAN','TTD_PPTK','TTD_PENGURUS_BARANG')").all(),
     db.prepare('SELECT * FROM bj_rekening ORDER BY sumber_dana ASC, kode_rek ASC, id ASC').all(),
     db.prepare('SELECT * FROM bj_penyedia ORDER BY nama_toko ASC, id ASC').all(),
     db.prepare('SELECT * FROM bj_transaksi_spj ORDER BY tgl_kwitansi DESC, id_spj DESC').all(),
@@ -153,6 +153,8 @@ async function buildBarjasDashboard(db) {
         capKapus: assetsRaw.CAP_KAPUS || '',
         ttdKapus: assetsRaw.TTD_KAPUS || '',
         ttdBendahara: assetsRaw.TTD_BENDAHARA_PENGELUARAN || '',
+        ttdPptk: assetsRaw.TTD_PPTK || '',
+        ttdPengurusBarang: assetsRaw.TTD_PENGURUS_BARANG || '',
       },
     },
     summary: {

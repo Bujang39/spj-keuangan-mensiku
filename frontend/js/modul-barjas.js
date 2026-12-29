@@ -1,13 +1,81 @@
 /**
- * Modul C: SPJ Belanja Barang & Jasa (Penyedia, Swakelola, Kwitansi Saja)
+ * Modul C: SPJ Belanja Barang, Jasa & Modal
+ * - Default landing: Dashboard & Rekap Realisasi 12 Bulan (berwarna & otomatis)
+ * - Sidebar dipisah rapi per kategori belanja:
+ *   1. Dashboard & Rekap 12 Bln
+ *   2. Belanja Barang, Jasa & Modal (Penyedia -> tanpa kotak TTD Bendahara kanan atas)
+ *   3. Belanja Makan & Minum (Penyedia / Swakelola)
+ *   4. Tagihan & Langganan (Listrik, PDAM, Internet, e-Puskesmas -> ada kotak TTD Bendahara kanan atas)
+ *   5. PMT Lokal & Kwitansi Saja (Swakelola -> ada kotak TTD Bendahara kanan atas)
+ *   6. Penyedia & Rekening
+ *   7. Cetak Kwitansi / BA F4
+ * - Terintegrasi penuh dengan TTD_PPTK, TTD_PENGURUS_BARANG, TTD_KAPUS, CAP_KAPUS, TTD_BENDAHARA_PENGELUARAN
  */
 (function () {
+  const BULAN_INDO = [
+    'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+    'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+  ];
+  const BULAN_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  const CAT_TABS = [
+    {
+      tab: 'barjas',
+      icon: '🛒',
+      label: '2. Barang, Jasa & Modal',
+      title: 'Belanja Barang, Jasa, Modal & Pemeliharaan (Penyedia)',
+      jenisSpj: 'Belanja Barang Jasa',
+      defaultTipe: 'PENYEDIA',
+      defaultSkema: 'Barang (PPN + PPh 22)',
+      placeholder: 'Contoh: Pengadaan ATK, Komputer, atau Pemeliharaan Gedung...',
+      hint: 'Kwitansi otomatis TANPA kotak TTD Bendahara di pojok kanan atas (format Belanja ke Penyedia).',
+      style: 'background:linear-gradient(135deg,#e0f2fe,#bae6fd)!important;color:#0c4a6e!important;font-weight:700;',
+    },
+    {
+      tab: 'mamin',
+      icon: '🍽️',
+      label: '3. Makan & Minum',
+      title: 'Belanja Makan & Minum (Rapat / Lokmin / Kegiatan)',
+      jenisSpj: 'Belanja Makan Minum',
+      defaultTipe: 'PENYEDIA',
+      defaultSkema: 'Mamin (PHR + PPh 22)',
+      placeholder: 'Contoh: Belanja Makan & Minum Lokmin Lintas Program...',
+      hint: 'Pilih Penyedia (Warung/Katering) atau Swakelola sesuai bukti pembayaran.',
+      style: 'background:linear-gradient(135deg,#fef9c3,#fef08a)!important;color:#713f12!important;font-weight:700;',
+    },
+    {
+      tab: 'tagihan',
+      icon: '💡',
+      label: '4. Tagihan & Langganan',
+      title: 'Tagihan & Langganan (Listrik, PDAM, Internet, e-Puskesmas)',
+      jenisSpj: 'Tagihan & Langganan',
+      defaultTipe: 'SWAKELOLA',
+      defaultSkema: 'Non-Pajak / Swakelola',
+      placeholder: 'Contoh: Belanja Tagihan PDAM / Listrik / Internet Bulan...',
+      hint: 'Kwitansi otomatis DENGAN kotak Lunas Bayar & TTD Bendahara di pojok kanan atas.',
+      style: 'background:linear-gradient(135deg,#dcfce7,#bbf7d0)!important;color:#14532d!important;font-weight:700;',
+    },
+    {
+      tab: 'pmt',
+      icon: '🥗',
+      label: '5. PMT Lokal & Kwitansi',
+      title: 'Belanja PMT Lokal & Kwitansi Swakelola Lainnya',
+      jenisSpj: 'PMT Lokal / Kwitansi',
+      defaultTipe: 'SWAKELOLA',
+      defaultSkema: 'Non-Pajak / Swakelola',
+      placeholder: 'Contoh: Belanja Bahan Makanan Tambahan Berbasis Pangan Lokal...',
+      hint: 'Format Tanda Terima Pembayaran dengan kotak Lunas Bayar & TTD Bendahara di pojok kanan atas.',
+      style: 'background:linear-gradient(135deg,#f3e8ff,#e9d5ff)!important;color:#581c87!important;font-weight:700;',
+    },
+  ];
+
   let mState = {
     data: null,
-    activeTab: 'spj', // spj | master | print
+    activeTab: 'dashboard', // dashboard | barjas | mamin | tagihan | pmt | master | print
     isAdmin: false,
     selectedSpjId: null,
-    docType: 'KWITANSI', // KWITANSI | BAST | REKAP
+    selectedYear: null,
+    docType: 'KWITANSI_SWAKELOLA', // KWITANSI_PENYEDIA | KWITANSI_SWAKELOLA | BAP | BAST | REKAP
     draftItems: [{ namaBarang: '', merk: '-', volume: 1, satuan: 'Paket', hargaSatuan: 0 }],
     toast: () => {},
   };
@@ -22,6 +90,41 @@
 
   const fmtRp = (n) => 'Rp ' + Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const fmtNum = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const fmtDec = (n) => {
+    const v = Number(n || 0);
+    return Math.abs(v) < 0.005 ? '-' : v.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  const fmtDecZero = (n) => Number(n || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  function fmtTglIndo(iso) {
+    const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return iso || '-';
+    return `${parseInt(m[3], 10)} ${BULAN_INDO[parseInt(m[2], 10) - 1]} ${m[1]}`;
+  }
+
+  function terbilang(nilai) {
+    let n = Math.floor(Math.abs(Number(nilai) || 0));
+    if (n === 0) return 'Nol';
+    const h = ['', 'Satu', 'Dua', 'Tiga', 'Empat', 'Lima', 'Enam', 'Tujuh', 'Delapan', 'Sembilan', 'Sepuluh', 'Sebelas'];
+    if (n < 12) return h[n];
+    if (n < 20) return `${h[n - 10]} Belas`;
+    if (n < 100) return `${h[Math.floor(n / 10)]} Puluh${n % 10 ? ' ' + h[n % 10] : ''}`;
+    if (n < 200) return `Seratus${n - 100 ? ' ' + terbilang(n - 100) : ''}`;
+    if (n < 1000) return `${h[Math.floor(n / 100)]} Ratus${n % 100 ? ' ' + terbilang(n % 100) : ''}`;
+    if (n < 2000) return `Seribu${n - 1000 ? ' ' + terbilang(n - 1000) : ''}`;
+    if (n < 1000000) return `${terbilang(Math.floor(n / 1000))} Ribu${n % 1000 ? ' ' + terbilang(n % 1000) : ''}`;
+    if (n < 1000000000) return `${terbilang(Math.floor(n / 1000000))} Juta${n % 1000000 ? ' ' + terbilang(n % 1000000) : ''}`;
+    return `${terbilang(Math.floor(n / 1000000000))} Milyar${n % 1000000000 ? ' ' + terbilang(n % 1000000000) : ''}`;
+  }
+
+  function classifySpj(t) {
+    const j = String(t.jenisSpj || '').toLowerCase();
+    const u = String(t.uraianPekerjaan || '').toLowerCase();
+    if (j.includes('makan') || j.includes('mamin') || u.includes('makan') || u.includes('mamin') || u.includes('snack')) return 'mamin';
+    if (j.includes('tagihan') || j.includes('langganan') || u.includes('pdam') || u.includes('listrik') || u.includes('internet') || u.includes('epuskesmas') || u.includes('e-puskesmas') || u.includes('langganan')) return 'tagihan';
+    if (j.includes('pmt') || j.includes('kwitansi') || u.includes('pmt') || u.includes('pangan lokal') || String(t.tipeBelanja).toUpperCase() === 'KWITANSI_SAJA') return 'pmt';
+    return 'barjas';
+  }
 
   async function fetchData() {
     const res = await window.SPJ_API.get('/api/apps/BARJAS/data');
@@ -33,6 +136,48 @@
     return res;
   }
 
+  function computeDashboard(d) {
+    const yearsSet = new Set();
+    if (d.meta?.tahun) yearsSet.add(String(d.meta.tahun));
+    (d.transaksiList || []).forEach((t) => {
+      const y = String(t.tglKwitansi || '').slice(0, 4) || String(t.tahun || '');
+      if (/^\d{4}$/.test(y)) yearsSet.add(y);
+    });
+    const availableYears = Array.from(yearsSet).sort();
+    const activeYear = mState.selectedYear && availableYears.includes(mState.selectedYear)
+      ? mState.selectedYear
+      : (availableYears.includes(String(d.meta?.tahun)) && (d.transaksiList || []).some((t) => String(t.tglKwitansi || '').startsWith(String(d.meta?.tahun)))
+        ? String(d.meta.tahun)
+        : availableYears[availableYears.length - 1] || String(new Date().getFullYear()));
+
+    const paguMap = d.paguMap || {};
+    const tBulan = Array(12).fill(0);
+    const rows = CAT_TABS.map((c) => {
+      const perM = Array(12).fill(0);
+      let count = 0;
+      (d.transaksiList || []).forEach((t) => {
+        if (classifySpj(t) !== c.tab) return;
+        const yr = String(t.tglKwitansi || '').slice(0, 4) || String(t.tahun || '');
+        if (yr !== activeYear) return;
+        const mo = parseInt(String(t.tglKwitansi || '').slice(5, 7), 10);
+        if (mo >= 1 && mo <= 12) {
+          perM[mo - 1] += Number(t.totalBruto) || 0;
+          tBulan[mo - 1] += Number(t.totalBruto) || 0;
+        }
+        count += 1;
+      });
+      const totalReal = perM.reduce((s, v) => s + v, 0);
+      const pagu = Number(paguMap[c.tab] || paguMap[c.jenisSpj] || 0);
+      return { ...c, pagu, perM, totalReal, sisa: pagu - totalReal, pct: pagu > 0 ? (totalReal / pagu) * 100 : 0, count };
+    });
+
+    const tPagu = rows.reduce((s, r) => s + r.pagu, 0);
+    const tReal = rows.reduce((s, r) => s + r.totalReal, 0);
+    const tSisa = tPagu - tReal;
+    const tPct = tPagu > 0 ? (tReal / tPagu) * 100 : 0;
+    return { availableYears, activeYear, rows, tBulan, tPagu, tReal, tSisa, tPct };
+  }
+
   function renderKopHtml(m) {
     const a = m.assets || {};
     const left = a.logoPemkab ? `<img src="${esc(a.logoPemkab)}" alt="Logo Pemkab">` : `<div class="logo-fallback">LOGO<br>PEMKAB</div>`;
@@ -41,9 +186,9 @@
       <div class="kop-box">
         <div class="logo-slot">${left}</div>
         <div class="kop-text">
-          <div class="l1">${esc(m.pemda)}</div>
-          <div class="l2">${esc(m.dinas)} KABUPATEN SINTANG</div>
-          <div class="l3">${esc(m.puskesmas)}</div>
+          <div class="l1">${esc(m.pemda || 'PEMERINTAH KABUPATEN SINTANG')}</div>
+          <div class="l2">${esc(m.dinas || 'DINAS KESEHATAN')}</div>
+          <div class="l3">${esc(m.puskesmas || 'UPTD PUSKESMAS MENSIKU')}</div>
           <div class="l4">${esc(m.alamat || '')}</div>
         </div>
         <div class="logo-slot">${right}</div>
@@ -51,41 +196,22 @@
     `;
   }
 
-  function renderTtd(m, tgl) {
-    const a = m.assets || {};
-    const cap = a.capKapus ? `<img src="${esc(a.capKapus)}" class="ttd-cap-img" alt="Cap">` : '';
-    const ttdKpa = a.ttdKapus ? `<img src="${esc(a.ttdKapus)}" class="ttd-overlay-img" alt="TTD KPA">` : '';
-    const ttdBend = a.ttdBendahara ? `<img src="${esc(a.ttdBendahara)}" class="ttd-overlay-img" alt="TTD Bendahara">` : '';
-    return `
-      <div class="ttd-grid">
-        <div class="ttd-col">
-          <div>Mengetahui / Menyetujui,</div>
-          <div><b>Kuasa Pengguna Anggaran</b></div>
-          <div class="ttd-sign-space">${cap}${ttdKpa}</div>
-          <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
-          <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
-        </div>
-        <div class="ttd-col">
-          <div>${esc(m.kotaTtd)}, ${esc(tgl || '')}</div>
-          <div><b>Bendahara Pengeluaran Pembantu</b></div>
-          <div class="ttd-sign-space">${ttdBend}</div>
-          <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
-          <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>
-        </div>
-      </div>
-    `;
+  function imgTtd(src, cls = 'ttd-overlay-img') {
+    return src ? `<img src="${esc(src)}" class="${cls}" alt="TTD">` : '';
   }
 
   function buildPrintHtml() {
     const d = mState.data;
     const m = d.meta;
+    const a = m.assets || {};
 
     if (mState.docType === 'REKAP') {
       const rows = d.transaksiList.map((t, i) => `
         <tr>
           <td class="center">${i + 1}</td>
-          <td>${esc(t.tglKwitansi)}</td>
+          <td style="white-space:nowrap;">${esc(fmtTglIndo(t.tglKwitansi))}</td>
           <td>${esc(t.sumberDana)}</td>
+          <td>${esc(t.jenisSpj)}</td>
           <td>${esc(t.uraianPekerjaan)}</td>
           <td>${esc(t.penyediaToko)}</td>
           <td class="num">${fmtNum(t.totalBruto)}</td>
@@ -94,15 +220,30 @@
         </tr>`).join('');
       return `
         ${renderKopHtml(m)}
-        <div style="text-align:center;font-weight:800;font-size:10.5pt;margin-bottom:8px;">REKAPITULASI SPJ BELANJA BARANG &amp; JASA — TA ${esc(m.tahun)}</div>
-        <table class="doc-table">
-          <thead><tr><th>No</th><th>Tanggal</th><th>Dana</th><th>Uraian</th><th>Penyedia</th><th>Bruto</th><th>Pajak</th><th>Netto</th></tr></thead>
+        <div style="text-align:center;font-weight:800;font-size:10.5pt;margin-bottom:8px;">REKAPITULASI SPJ BELANJA BARANG, JASA &amp; MODAL — TA ${esc(m.tahun)}</div>
+        <table class="doc-table" style="font-size:7.6pt;">
+          <thead><tr><th>No</th><th>Tanggal</th><th>Dana</th><th>Kategori</th><th>Uraian</th><th>Penyedia</th><th>Bruto</th><th>Pajak</th><th>Netto</th></tr></thead>
           <tbody>
-            ${rows || '<tr><td colspan="8" class="center">Belum ada transaksi SPJ.</td></tr>'}
-            <tr><td colspan="5" class="center"><b>TOTAL</b></td><td class="num"><b>${fmtNum(d.summary.totalBruto)}</b></td><td class="num"><b>${fmtNum(d.summary.totalPajak)}</b></td><td class="num"><b>${fmtNum(d.summary.totalNetto)}</b></td></tr>
+            ${rows || '<tr><td colspan="9" class="center">Belum ada transaksi SPJ.</td></tr>'}
+            <tr class="row-subtotal"><td colspan="6" class="center"><b>TOTAL</b></td><td class="num"><b>${fmtNum(d.summary.totalBruto)}</b></td><td class="num"><b>${fmtNum(d.summary.totalPajak)}</b></td><td class="num"><b>${fmtNum(d.summary.totalNetto)}</b></td></tr>
           </tbody>
         </table>
-        ${renderTtd(m, '')}
+        <div class="ttd-grid" style="margin-top:20px;">
+          <div class="ttd-col">
+            <div>Mengetahui / Menyetujui,</div>
+            <div><b>Kuasa Pengguna Anggaran</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+            <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+            <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+          </div>
+          <div class="ttd-col">
+            <div>${esc(m.kotaTtd || 'Binjai Hulu')}, ${esc(fmtTglIndo(new Date().toISOString().slice(0, 10)))}</div>
+            <div><b>Bendahara Pengeluaran Pembantu</b></div>
+            <div class="ttd-sign-space">${imgTtd(a.ttdBendahara)}</div>
+            <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
+            <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>
+          </div>
+        </div>
       `;
     }
 
@@ -111,58 +252,188 @@
       return `${renderKopHtml(m)}<p class="center" style="margin-top:30px;">Belum ada SPJ untuk dicetak.</p>`;
     }
 
+    const vendor = (d.penyediaList || []).find((v) => v.namaToko === spj.penyediaToko) || {};
     const itemRows = (spj.items || []).length
       ? spj.items.map((it, i) => `
-          <tr><td class="center">${i + 1}</td><td>${esc(it.namaBarang)} (${esc(it.merk)})</td><td class="center">${it.volume} ${esc(it.satuan)}</td><td class="num">${fmtNum(it.hargaSatuan)}</td><td class="num">${fmtNum(it.jumlahHarga)}</td></tr>`).join('')
-      : `<tr><td colspan="4">${esc(spj.uraianPekerjaan)}</td><td class="num">${fmtNum(spj.totalBruto)}</td></tr>`;
+          <tr>
+            <td class="center">${i + 1}</td>
+            <td>${esc(it.namaBarang)}</td>
+            <td class="center">${esc(it.merk || '-')}</td>
+            <td class="center">${it.volume} ${esc(it.satuan)}</td>
+            <td class="num">${fmtDecZero(it.hargaSatuan)}</td>
+            <td class="num">${fmtDecZero(it.jumlahHarga)}</td>
+          </tr>`).join('')
+      : `<tr><td class="center">1</td><td>${esc(spj.uraianPekerjaan)}</td><td class="center">-</td><td class="center">1 Paket</td><td class="num">${fmtDecZero(spj.totalBruto)}</td><td class="num">${fmtDecZero(spj.totalBruto)}</td></tr>`;
 
-    if (mState.docType === 'BAST') {
+    // 1. KWITANSI PENYEDIA (TANPA kotak TTD Bendahara kanan atas!) & 2. KWITANSI SWAKELOLA (DENGAN kotak kanan atas!)
+    if (mState.docType === 'KWITANSI_PENYEDIA' || mState.docType === 'KWITANSI_SWAKELOLA') {
+      const isSwakelola = mState.docType === 'KWITANSI_SWAKELOLA';
+      const rightCornerBox = isSwakelola
+        ? `
+          <div style="border:1.5px solid #000;width:190px;padding:6px 8px;font-size:7.6pt;line-height:1.35;text-align:center;">
+            <div style="text-align:left;"><b>No. Bukti :</b> ${esc(spj.noBaPembayaran || '-')}</div>
+            <div style="text-align:left;">Lunas Bayar</div>
+            <div style="text-align:left;border-bottom:1px solid #000;padding-bottom:2px;margin-bottom:4px;">Tanggal : ${esc(fmtTglIndo(spj.tglKwitansi))}</div>
+            <div style="height:40px;display:flex;align-items:center;justify-content:center;">${imgTtd(a.ttdBendahara)}</div>
+            <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
+            <div>${esc(m.bendahara?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>
+          </div>`
+        : '';
+
+      const rightSigner = isSwakelola
+        ? `
+          <div>Bendahara Pengeluaran Pembantu</div>
+          <div class="ttd-sign-space">${imgTtd(a.ttdBendahara)}</div>
+          <div><b><u>${esc(m.bendahara?.nama || '-')}</u></b></div>
+          <div>${esc(m.bendahara?.pangkat || '')}</div>
+          <div>NIP. ${esc(m.bendahara?.nip || '-')}</div>`
+        : `
+          <div>Yang Menerima Uang</div>
+          <div>${esc(vendor.jabatan || 'PEMILIK / DIREKTUR')} ${esc(spj.penyediaToko && spj.penyediaToko !== '-' ? spj.penyediaToko : '')}</div>
+          <div class="ttd-sign-space"></div>
+          <div><b><u>${esc(vendor.pimpinan || spj.penyediaToko || '-')}</u></b></div>
+          <div>${esc(vendor.jabatan || 'PEMILIK')}</div>`;
+
       return `
-        ${renderKopHtml(m)}
-        <div style="text-align:center;font-weight:800;font-size:11pt;text-decoration:underline;">BERITA ACARA SERAH TERIMA BARANG / PEKERJAAN</div>
-        <div style="text-align:center;margin-bottom:12px;">Nomor: ${esc(spj.noBaSerahTerima)}</div>
-        <p style="font-size:9pt;">Pada tanggal <b>${esc(spj.tglSelesaiBa || spj.tglKwitansi)}</b> telah dilakukan serah terima pekerjaan <b>${esc(spj.uraianPekerjaan)}</b> dari penyedia <b>${esc(spj.penyediaToko)}</b> kepada Pengurus Barang / PPTK ${esc(m.puskesmas)} dengan rincian:</p>
-        <table class="doc-table">
-          <thead><tr><th>No</th><th>Nama Barang / Pekerjaan</th><th>Vol</th><th>Harga Satuan</th><th>Jumlah</th></tr></thead>
-          <tbody>${itemRows}<tr><td colspan="4" class="center"><b>TOTAL BRUTO</b></td><td class="num"><b>${fmtNum(spj.totalBruto)}</b></td></tr></tbody>
-        </table>
-        ${renderTtd(m, spj.tglSelesaiBa || spj.tglKwitansi)}
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+          <div style="flex:1;padding-right:14px;">
+            <div style="text-align:center;font-weight:800;font-size:12pt;margin-bottom:12px;">
+              ${isSwakelola ? 'TANDA BUKTI PEMBAYARAN' : 'TANDA BUKTI PEMBAYARAN'}
+            </div>
+            <table class="meta-tight" style="font-size:9pt;line-height:1.45;">
+              <tr><td class="meta-lbl" style="width:140px;">Kode Kegiatan</td><td class="meta-sep">:</td><td>1.02.01.2.10.17 Peningkatan Pelayanan &amp; Pendukung Pelayanan ${esc(spj.sumberDana)}</td></tr>
+              <tr><td class="meta-lbl">Kode Rekening</td><td class="meta-sep">:</td><td>${esc(spj.kodeRekAuto || '-')}</td></tr>
+              <tr><td class="meta-lbl">Sudah Terima Dari</td><td class="meta-sep">:</td><td>Kuasa Pengguna Anggaran ${esc(m.puskesmas)}</td></tr>
+              <tr><td class="meta-lbl">Banyaknya Uang</td><td class="meta-sep">:</td><td style="border:1px solid #000;padding:4px 8px!important;font-weight:700;font-style:italic;">${esc(terbilang(spj.totalBruto).toUpperCase())} RUPIAH</td></tr>
+              <tr><td class="meta-lbl">Untuk Pembayaran</td><td class="meta-sep">:</td><td>${esc(spj.uraianPekerjaan)}</td></tr>
+            </table>
+          </div>
+          ${rightCornerBox}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:16px;margin:16px 0 22px;">
+          <div style="font-weight:800;font-size:10pt;">JUMLAH</div>
+          <div style="border:2px solid #000;padding:5px 18px;font-weight:800;font-size:11pt;min-width:165px;text-align:right;">
+            Rp &nbsp;&nbsp; ${fmtDecZero(spj.totalBruto)}
+          </div>
+        </div>
+
+        <div class="ttd-grid" style="margin-top:20px;">
+          <div class="ttd-col">
+            <div>Telah Diperiksa Oleh :</div>
+            <div>Pejabat Pelaksana Teknis Kegiatan</div>
+            <div class="ttd-sign-space">${imgTtd(a.ttdPptk)}</div>
+            <div><b><u>${esc(m.pptk?.nama || '-')}</u></b></div>
+            <div>${esc(m.pptk?.pangkat || '')}</div>
+            <div>NIP. ${esc(m.pptk?.nip || '-')}</div>
+          </div>
+          <div class="ttd-col">
+            <div>${esc(m.kotaTtd || 'Binjai Hulu')}, ${esc(fmtTglIndo(spj.tglKwitansi))}</div>
+            ${rightSigner}
+          </div>
+        </div>
+        <div style="text-align:center;margin-top:18px;font-size:8.6pt;">
+          <div>Mengetahui / Setuju Dibayar :</div>
+          <div>Kuasa Pengguna Anggaran</div>
+          <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+          <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+          <div>${esc(m.kpa?.pangkat || '')}</div>
+          <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+        </div>
       `;
     }
 
+    // 3. BERITA ACARA PEMBAYARAN (BAP)
+    if (mState.docType === 'BAP') {
+      return `
+        ${renderKopHtml(m)}
+        <div style="text-align:center;font-weight:800;font-size:11pt;text-decoration:underline;">BERITA ACARA PEMBAYARAN</div>
+        <div style="text-align:center;font-size:9pt;margin-bottom:10px;">NOMOR : ${esc(spj.noBaPembayaran || '-')}</div>
+        <table class="meta-tight" style="font-size:8.8pt;margin-bottom:8px;">
+          <tr><td class="meta-lbl">1. NAMA</td><td class="meta-sep">:</td><td><b>${esc(m.kpa?.nama || '-')}</b></td></tr>
+          <tr><td class="meta-lbl" style="padding-left:14px;">NIP / Jabatan</td><td class="meta-sep">:</td><td>${esc(m.kpa?.nip || '-')} / Kepala ${esc(m.puskesmas)} (<b>PIHAK PERTAMA</b>)</td></tr>
+          <tr><td class="meta-lbl">2. NAMA</td><td class="meta-sep">:</td><td><b>${esc(vendor.pimpinan || spj.penyediaToko || '-')}</b></td></tr>
+          <tr><td class="meta-lbl" style="padding-left:14px;">Jabatan / Toko</td><td class="meta-sep">:</td><td>${esc(vendor.jabatan || 'Pemilik')} ${esc(spj.penyediaToko)} (<b>PIHAK KEDUA</b>)</td></tr>
+        </table>
+        <p style="font-size:8.8pt;text-align:justify;line-height:1.45;">
+          Berdasarkan Berita Acara Pemeriksaan Hasil Pengadaan Barang/Jasa Nomor <b>${esc(spj.noBaPemeriksaan || '-')}</b> tanggal <b>${esc(fmtTglIndo(spj.tglSelesaiBa || spj.tglKwitansi))}</b> untuk pekerjaan <b>${esc(spj.uraianPekerjaan)}</b>, maka PIHAK PERTAMA telah membayar kepada PIHAK KEDUA dengan rincian sebagai berikut:
+        </p>
+        <table class="doc-table" style="font-size:8pt;margin-top:6px;">
+          <thead><tr><th style="width:32px;">NO</th><th>Nama Barang / Jenis Barang</th><th style="width:100px;">Merk / Tipe</th><th style="width:85px;">Banyaknya</th><th style="width:100px;">Harga Satuan</th><th style="width:110px;">Jumlah (Rp)</th></tr></thead>
+          <tbody>
+            ${itemRows}
+            <tr class="row-subtotal"><td colspan="5" class="center"><b>Jumlah</b></td><td class="num"><b>${fmtDecZero(spj.totalBruto)}</b></td></tr>
+          </tbody>
+        </table>
+        <div style="font-size:8.6pt;margin:8px 0;">Terbilang : <b><i>${esc(terbilang(spj.totalBruto).toUpperCase())} RUPIAH</i></b></div>
+        <div style="text-align:center;font-size:8.4pt;margin:14px 0 8px;">
+          <div>Disiapkan oleh :</div>
+          <div>PEJABAT PELAKSANA TEKNIS KEGIATAN</div>
+          <div class="ttd-sign-space">${imgTtd(a.ttdPptk)}</div>
+          <div><b><u>${esc(m.pptk?.nama || '-')}</u></b></div>
+          <div>NIP. ${esc(m.pptk?.nip || '-')}</div>
+        </div>
+        <div class="ttd-grid" style="margin-top:10px;">
+          <div class="ttd-col">
+            <div>PENYEDIA<br>Yang Menerima</div>
+            <div class="ttd-sign-space"></div>
+            <div><b><u>${esc(vendor.pimpinan || spj.penyediaToko || '-')}</u></b></div>
+            <div>${esc(vendor.jabatan || '')} ${esc(spj.penyediaToko)}</div>
+          </div>
+          <div class="ttd-col">
+            <div>Yang menyerahkan<br>Kuasa Pengguna Anggaran</div>
+            <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+            <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+            <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 4. BAST / PENYERAHAN BARANG KE PENGELOLA (pakai TTD_PENGURUS_BARANG!)
     return `
       ${renderKopHtml(m)}
-      <div style="text-align:center;font-weight:800;font-size:11pt;text-decoration:underline;margin-bottom:10px;">KWITANSI PEMBAYARAN</div>
-      <table class="reg-cash-table">
-        <tr><td style="width:170px;">Nomor Bukti</td><td>: ${esc(spj.noBaPembayaran)}</td></tr>
-        <tr><td>Sumber Dana</td><td>: ${esc(spj.sumberDana)} — ${esc(spj.kodeRekAuto || '-')}</td></tr>
-        <tr><td>Sudah terima dari</td><td>: Bendahara Pengeluaran Pembantu ${esc(m.puskesmas)}</td></tr>
-        <tr><td>Uang sejumlah</td><td>: <b>${fmtRp(spj.totalBruto)}</b></td></tr>
-        <tr><td>Untuk pembayaran</td><td>: ${esc(spj.uraianPekerjaan)}</td></tr>
-        <tr><td>Penyedia / Penerima</td><td>: ${esc(spj.penyediaToko)}</td></tr>
+      <div style="text-align:center;font-weight:800;font-size:11pt;text-decoration:underline;">BERITA ACARA PENYERAHAN BARANG/JASA KE PENGELOLA</div>
+      <div style="text-align:center;font-size:9pt;margin-bottom:10px;">NOMOR : ${esc(spj.noBaSerahTerima || '-')}</div>
+      <table class="meta-tight" style="font-size:8.8pt;margin-bottom:8px;">
+        <tr><td class="meta-lbl">1. NAMA</td><td class="meta-sep">:</td><td><b>${esc(m.kpa?.nama || '-')}</b></td></tr>
+        <tr><td class="meta-lbl" style="padding-left:14px;">NIP / Jabatan</td><td class="meta-sep">:</td><td>${esc(m.kpa?.nip || '-')} / Kepala ${esc(m.puskesmas)} (<b>PIHAK PERTAMA</b>)</td></tr>
+        <tr><td class="meta-lbl">2. NAMA</td><td class="meta-sep">:</td><td><b>${esc(m.pengurusBarang?.nama || '-')}</b></td></tr>
+        <tr><td class="meta-lbl" style="padding-left:14px;">NIP / Jabatan</td><td class="meta-sep">:</td><td>${esc(m.pengurusBarang?.nip || '-')} / Pengurus Barang Pembantu ${esc(m.puskesmas)} (<b>PIHAK KEDUA</b>)</td></tr>
       </table>
-      <table class="doc-table" style="margin-top:10px;">
-        <thead><tr><th>No</th><th>Uraian Item</th><th>Volume</th><th>Harga Satuan</th><th>Jumlah (Rp)</th></tr></thead>
+      <p style="font-size:8.8pt;text-align:justify;line-height:1.45;">
+        Berdasarkan BA Pemeriksaan / Penerimaan Barang Nomor <b>${esc(spj.noBaPemeriksaan || '-')}</b> tanggal <b>${esc(fmtTglIndo(spj.tglSelesaiBa || spj.tglKwitansi))}</b>, PIHAK PERTAMA telah menyerahkan kepada PIHAK KEDUA hasil pekerjaan <b>${esc(spj.uraianPekerjaan)}</b> dengan rincian:
+      </p>
+      <table class="doc-table" style="font-size:8pt;margin-top:6px;">
+        <thead><tr><th style="width:32px;">NO</th><th>Nama Barang / Jenis Barang</th><th style="width:100px;">Merk / Tipe</th><th style="width:85px;">Banyaknya</th><th style="width:100px;">Harga Satuan</th><th style="width:110px;">Jumlah (Rp)</th></tr></thead>
         <tbody>
           ${itemRows}
-          <tr><td colspan="4" class="num"><b>Total Bruto</b></td><td class="num"><b>${fmtNum(spj.totalBruto)}</b></td></tr>
-          <tr><td colspan="4" class="num">PPN / PHR / PPh 22 (${esc(spj.skemaPajak)})</td><td class="num">${fmtNum(spj.ppn + spj.phr + spj.pph22)}</td></tr>
-          <tr><td colspan="4" class="num"><b>Jumlah Netto Dibayarkan</b></td><td class="num"><b>${fmtNum(spj.netto)}</b></td></tr>
+          <tr class="row-subtotal"><td colspan="5" class="center"><b>Jumlah</b></td><td class="num"><b>${fmtDecZero(spj.totalBruto)}</b></td></tr>
         </tbody>
       </table>
-      ${renderTtd(m, spj.tglKwitansi)}
+      <div class="ttd-grid" style="margin-top:26px;">
+        <div class="ttd-col">
+          <div>Yang Menerima<br>Pengurus Barang Pembantu</div>
+          <div class="ttd-sign-space">${imgTtd(a.ttdPengurusBarang)}</div>
+          <div><b><u>${esc(m.pengurusBarang?.nama || '-')}</u></b></div>
+          <div>${esc(m.pengurusBarang?.pangkat || '')}</div>
+          <div>NIP. ${esc(m.pengurusBarang?.nip || '-')}</div>
+        </div>
+        <div class="ttd-col">
+          <div>Yang Menyerahkan<br>Kuasa Pengguna Anggaran</div>
+          <div class="ttd-sign-space">${imgTtd(a.capKapus, 'ttd-cap-img')}${imgTtd(a.ttdKapus)}</div>
+          <div><b><u>${esc(m.kpa?.nama || '-')}</u></b></div>
+          <div>${esc(m.kpa?.pangkat || '')}</div>
+          <div>NIP. ${esc(m.kpa?.nip || '-')}</div>
+        </div>
+      </div>
     `;
   }
 
-  function renderUI(container) {
-    const d = mState.data;
-    if (!d) {
-      container.innerHTML = `<div class="card"><p class="text-muted">Memuat data Modul C (SPJ Belanja Barang &amp; Jasa)...</p></div>`;
-      return;
-    }
-    const isAdmin = mState.isAdmin;
+  function renderCategoryInputAndList(catCfg, d, isAdmin) {
     const venOpts = `<option value="-">- (Swakelola / Non-Penyedia)</option>` + d.penyediaList.map((v) => `<option value="${esc(v.namaToko)}">${esc(v.namaToko)}</option>`).join('');
-    const rekOpts = `<option value="">-- Pilih Rekening (Opsional) --</option>` + d.rekeningList.map((r) => `<option value="${esc(r.kodeRek)}" data-label="${esc(r.kodePilihan)}">[${esc(r.sumberDana)}] ${esc(r.kodeRek)} — ${esc(r.uraianRek)}</option>`).join('');
+    const rekOpts = `<option value="">-- Pilih Rekening (Opsional) --</option>` + d.rekeningList.map((r) => `<option value="${esc(r.kodeRek)}">[${esc(r.sumberDana)}] ${esc(r.kodeRek)} — ${esc(r.uraianRek)}</option>`).join('');
 
     const draftRows = mState.draftItems.map((it, idx) => `
       <tr>
@@ -174,9 +445,10 @@
         <td><button type="button" class="btn btn-danger btn-sm" data-remove-item="${idx}">×</button></td>
       </tr>`).join('');
 
-    const spjRows = d.transaksiList.map((t) => `
+    const list = d.transaksiList.filter((t) => classifySpj(t) === catCfg.tab);
+    const spjRows = list.map((t) => `
       <tr>
-        <td><strong>#${t.idSpj}</strong><br><span class="text-muted">${esc(t.tglKwitansi)}</span></td>
+        <td><strong>#${t.idSpj}</strong><br><span class="text-muted">${esc(fmtTglIndo(t.tglKwitansi))}</span></td>
         <td><span class="pill pill-teal">${esc(t.sumberDana)}</span> <span class="pill pill-amber">${esc(t.tipeBelanja)}</span></td>
         <td>${esc(t.uraianPekerjaan)}<br><span class="text-muted">${esc(t.penyediaToko)}</span></td>
         <td class="num">${fmtRp(t.totalBruto)}</td>
@@ -184,123 +456,245 @@
         <td class="num"><strong>${fmtRp(t.netto)}</strong></td>
         <td>
           <div class="inline-actions">
-            <button class="btn btn-outline btn-sm" data-bj-print-spj="${t.idSpj}">Cetak</button>
+            <button class="btn btn-primary btn-sm" data-bj-print-spj="${t.idSpj}" data-bj-print-tipe="${esc(t.tipeBelanja)}">🖨 Kwitansi</button>
             ${isAdmin ? `<button class="btn btn-danger btn-sm" data-bj-del-spj="${t.idSpj}">Hapus</button>` : ''}
           </div>
         </td>
       </tr>`).join('');
+
+    return `
+      <div class="card no-print">
+        <div class="inline-actions" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
+          <h3 style="margin:0;">${catCfg.icon} ${esc(catCfg.title)}</h3>
+          <span class="pill pill-teal">${esc(catCfg.defaultTipe)}</span>
+        </div>
+        <div class="notice" style="margin-bottom:12px;background:#f0fdfa;border:1px solid #99f6e4;color:#0f766e;">${esc(catCfg.hint)}</div>
+        ${!isAdmin ? `<div class="notice notice-warn">Mode Lihat Saja (VIEWER).</div>` : `
+        <form id="bj-form-spj">
+          <input type="hidden" name="jenisSpj" value="${esc(catCfg.jenisSpj)}">
+          <div class="form-grid">
+            <div class="field"><label>Sumber Dana</label><select name="sumberDana"><option value="BLUD">BLUD</option><option value="BOK">BOK</option></select></div>
+            <div class="field"><label>Tipe Kwitansi</label><select name="tipeBelanja"><option value="PENYEDIA" ${catCfg.defaultTipe === 'PENYEDIA' ? 'selected' : ''}>PENYEDIA (Tanpa Kotak Bendahara)</option><option value="SWAKELOLA" ${catCfg.defaultTipe === 'SWAKELOLA' ? 'selected' : ''}>SWAKELOLA / TAGIHAN (Ada Kotak Bendahara)</option><option value="KWITANSI_SAJA" ${catCfg.defaultTipe === 'KWITANSI_SAJA' ? 'selected' : ''}>KWITANSI SAJA (Ada Kotak Bendahara)</option></select></div>
+            <div class="field"><label>Tanggal Kwitansi</label><input type="date" name="tglKwitansi" value="${new Date().toISOString().slice(0, 10)}" required></div>
+            <div class="field"><label>Skema Pajak</label><select name="skemaPajak"><option value="Non-Pajak / Swakelola" ${catCfg.defaultSkema.includes('Non-Pajak') ? 'selected' : ''}>Non-Pajak / Swakelola</option><option value="Barang (PPN + PPh 22)" ${catCfg.defaultSkema.includes('Barang') ? 'selected' : ''}>Barang (PPN 11% + PPh 22)</option><option value="Mamin (PHR + PPh 22)" ${catCfg.defaultSkema.includes('Mamin') ? 'selected' : ''}>Mamin (PHR 10% + PPh 22)</option><option value="Non-PKP (PPh 22 saja)">Non-PKP (PPh 22 1,5%)</option></select></div>
+            <div class="field"><label>Penyedia / Toko</label><select name="penyediaToko">${venOpts}</select></div>
+            <div class="field"><label>Kode Rekening</label><select name="kodeRekAuto">${rekOpts}</select></div>
+          </div>
+          <div class="field"><label>Uraian Pekerjaan / Belanja</label><input name="uraianPekerjaan" required placeholder="${esc(catCfg.placeholder)}"></div>
+          <div class="field">
+            <div class="inline-actions" style="justify-content:space-between;margin-bottom:6px;">
+              <label style="margin:0;">Rincian Barang / Jasa (Opsional jika langsung isi Nominal Bruto di bawah)</label>
+              <button type="button" class="btn btn-outline btn-sm" id="bj-add-item">+ Tambah Baris Item</button>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Nama Barang / Jasa</th><th>Vol</th><th>Satuan</th><th>Harga Satuan</th><th class="num">Jumlah</th><th></th></tr></thead>
+                <tbody>${draftRows}</tbody>
+              </table>
+            </div>
+          </div>
+          <div class="field"><label>Total Bruto Manual (dipakai jika tanpa rincian item)</label><input type="number" name="totalBruto" value="0"></div>
+          <button type="submit" class="btn btn-primary">💾 Simpan &amp; Siapkan Kwitansi</button>
+        </form>`}
+      </div>
+      <div class="card no-print">
+        <h3>Riwayat ${esc(catCfg.jenisSpj)} (${list.length})</h3>
+        <div class="table-wrap"><table><thead><tr><th>ID / Tgl</th><th>Dana / Tipe</th><th>Uraian &amp; Penyedia</th><th class="num">Bruto</th><th class="num">Pajak</th><th class="num">Netto</th><th>Aksi</th></tr></thead><tbody>${spjRows || '<tr><td colspan="7" class="center text-muted">Belum ada transaksi di kategori ini.</td></tr>'}</tbody></table></div>
+      </div>
+    `;
+  }
+
+  function renderUI(container) {
+    const d = mState.data;
+    if (!d) {
+      container.innerHTML = `<div class="card"><p class="text-muted">Memuat data Modul C (SPJ Belanja Barang, Jasa &amp; Modal)...</p></div>`;
+      return;
+    }
+    const isAdmin = mState.isAdmin;
+    const db = computeDashboard(d);
+    const maxBar = Math.max(1, ...db.tBulan);
+    const yearOpts = db.availableYears.map((y) => `<option value="${y}" ${y === db.activeYear ? 'selected' : ''}>TA ${y}</option>`).join('');
 
     const venRows = d.penyediaList.map((v) => `
       <tr><td><strong>${esc(v.namaToko)}</strong></td><td>${esc(v.pimpinan)}</td><td>${esc(v.npwp)}</td><td>${esc(v.noRek)}</td>${isAdmin ? `<td><button class="btn btn-danger btn-sm" data-bj-del-ven="${v.id}">Hapus</button></td>` : ''}</tr>`).join('');
     const rekRows = d.rekeningList.map((r) => `
       <tr><td><span class="pill pill-teal">${esc(r.sumberDana)}</span></td><td>${esc(r.kodeRek)}</td><td>${esc(r.uraianRek)}</td>${isAdmin ? `<td><button class="btn btn-danger btn-sm" data-bj-del-rek="${r.id}">Hapus</button></td>` : ''}</tr>`).join('');
 
-    const spjSelectOpts = d.transaksiList.map((t) => `<option value="${t.idSpj}" ${Number(mState.selectedSpjId) === t.idSpj ? 'selected' : ''}>#${t.idSpj} — ${esc(t.uraianPekerjaan.slice(0, 48))}</option>`).join('');
+    const spjSelectOpts = d.transaksiList.map((t) => `<option value="${t.idSpj}" ${Number(mState.selectedSpjId) === t.idSpj ? 'selected' : ''}>#${t.idSpj} — [${esc(t.tipeBelanja)}] ${esc(t.uraianPekerjaan.slice(0, 44))}</option>`).join('');
+    const activeCat = CAT_TABS.find((c) => c.tab === mState.activeTab);
+
+    const dashRowsHtml = db.rows.map((r) => {
+      const badgeCls = r.pct >= 80 ? 'high' : r.pct >= 40 ? 'mid' : 'low';
+      const barCls = r.pct >= 80 ? '' : r.pct >= 40 ? 'warn' : 'low';
+      return `
+        <tr>
+          <td style="min-width:210px;${r.style}">${r.icon} ${esc(r.jenisSpj)} <span style="font-size:10px;opacity:0.8;">(${r.count} SPJ)</span></td>
+          <td class="num" style="white-space:nowrap;${r.style}">${fmtDec(r.pagu)}</td>
+          ${r.perM.map((v) => `<td class="num" style="white-space:nowrap;${v > 0 ? 'font-weight:700;color:#0f766e;' : 'color:#94a3b8;'}">${v > 0 ? fmtDec(v) : '-'}</td>`).join('')}
+          <td class="num" style="white-space:nowrap;font-weight:800;color:#0f766e;">${fmtDec(r.totalReal)}</td>
+          <td class="num" style="white-space:nowrap;font-weight:700;color:#b45309;">${fmtDec(r.sisa)}</td>
+          <td style="white-space:nowrap;text-align:center;">
+            <div class="rev-bar-wrap"><div class="rev-bar-fill ${barCls}" style="width:${Math.min(100, r.pct)}%"></div></div>
+            <span class="rev-pct-pill ${badgeCls}">${r.pct.toFixed(1)}%</span>
+          </td>
+        </tr>`;
+    }).join('');
 
     container.innerHTML = `
       <div class="mod-layout">
         <aside class="mod-sidebar no-print">
           <div class="mod-sidebar-title">Menu Barang &amp; Jasa</div>
-          <button class="mod-side-btn ${mState.activeTab === 'spj' ? 'active' : ''}" data-bj-tab="spj">📦 1. Transaksi SPJ</button>
-          <button class="mod-side-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 2. Penyedia &amp; Rekening</button>
-          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 3. Cetak Kwitansi / BAST</button>
+          <button class="mod-side-btn ${mState.activeTab === 'dashboard' ? 'active' : ''}" data-bj-tab="dashboard">📊 1. Dashboard &amp; Rekap 12 Bln</button>
+          ${CAT_TABS.map((c) => `<button class="mod-side-btn ${mState.activeTab === c.tab ? 'active' : ''}" data-bj-tab="${c.tab}">${c.icon} ${esc(c.label)}</button>`).join('')}
+          <button class="mod-side-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 6. Penyedia &amp; Rekening</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 7. Cetak Kwitansi / BA F4</button>
         </aside>
 
         <div class="mod-content">
-          <div class="metrics-grid mt-18 no-print">
-            <div class="metric-card"><span>Total Transaksi SPJ</span><strong>${d.summary.jumlahSpj}</strong></div>
-            <div class="metric-card"><span>Total Bruto</span><strong>${fmtRp(d.summary.totalBruto)}</strong></div>
-            <div class="metric-card"><span>Total Pajak (PPN/PHR/PPh22)</span><strong>${fmtRp(d.summary.totalPajak)}</strong></div>
-            <div class="metric-card"><span>Total Netto Dibayar</span><strong>${fmtRp(d.summary.totalNetto)}</strong></div>
+          <div class="rev-kpi-grid mt-18 no-print">
+            <div class="rev-kpi-card rev-kpi-teal">
+              <span>Total Transaksi SPJ</span>
+              <strong>${d.summary.jumlahSpj} SPJ</strong>
+              <small>Semua kategori terintegrasi</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-blue">
+              <span>Total Bruto</span>
+              <strong>${fmtRp(d.summary.totalBruto)}</strong>
+              <small>Realisasi TA ${esc(db.activeYear)}: ${fmtRp(db.tReal)}</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-purple">
+              <span>Total Pajak Dipotong</span>
+              <strong>${fmtRp(d.summary.totalPajak)}</strong>
+              <small>PPN / PHR / PPh 22 otomatis</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-amber">
+              <span>Total Netto Dibayar</span>
+              <strong>${fmtRp(d.summary.totalNetto)}</strong>
+              <small>Sisa Pagu: ${fmtRp(db.tSisa)}</small>
+            </div>
           </div>
 
-      ${mState.activeTab === 'spj' ? `
-        <div class="card no-print">
-          <h3>Input Transaksi SPJ Baru</h3>
-          ${!isAdmin ? `<div class="notice notice-warn">Mode Lihat Saja (VIEWER).</div>` : `
-          <form id="bj-form-spj">
-            <div class="form-grid">
-              <div class="field"><label>Sumber Dana</label><select name="sumberDana"><option value="BLUD">BLUD</option><option value="BOK">BOK</option></select></div>
-              <div class="field"><label>Tipe Belanja</label><select name="tipeBelanja"><option value="PENYEDIA">PENYEDIA</option><option value="SWAKELOLA">SWAKELOLA</option><option value="KWITANSI_SAJA">KWITANSI SAJA</option></select></div>
-              <div class="field"><label>Tanggal Kwitansi</label><input type="date" name="tglKwitansi" value="${new Date().toISOString().slice(0, 10)}" required></div>
-              <div class="field"><label>Skema Pajak</label><select name="skemaPajak"><option value="Non-Pajak / Swakelola">Non-Pajak / Swakelola</option><option value="Barang (PPN + PPh 22)">Barang (PPN 11% + PPh 22)</option><option value="Mamin (PHR + PPh 22)">Mamin (PHR 10% + PPh 22)</option><option value="Non-PKP (PPh 22 saja)">Non-PKP (PPh 22 1,5%)</option></select></div>
-              <div class="field"><label>Penyedia / Toko</label><select name="penyediaToko">${venOpts}</select></div>
-              <div class="field"><label>Kode Rekening</label><select name="kodeRekAuto">${rekOpts}</select></div>
+          ${mState.activeTab === 'dashboard' ? `
+            <div class="card no-print" style="margin-bottom:16px;">
+              <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+                <h3 style="margin:0;">📈 Grafik Realisasi Belanja Barang, Jasa &amp; Modal (TA ${esc(db.activeYear)})</h3>
+                <div class="inline-actions" style="gap:8px;">
+                  <select id="bj-dash-year" style="padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-weight:700;font-size:12.5px;">${yearOpts}</select>
+                  <span class="pill pill-teal">Otomatis dari Input Kwitansi</span>
+                </div>
+              </div>
+              <div class="rev-month-chart">
+                ${db.tBulan.map((v, i) => `
+                  <div class="rev-month-col" title="${BULAN_INDO[i]}: ${fmtRp(v)}">
+                    <div style="font-size:9px;color:#475569;font-weight:700;">${v > 0 ? (v >= 1000000 ? (v / 1000000).toFixed(1) + 'jt' : Math.round(v / 1000) + 'rb') : ''}</div>
+                    <div class="rev-month-bar" style="height:${v > 0 ? Math.max(8, Math.round((v / maxBar) * 86)) : 4}px;${v <= 0 ? 'opacity:0.25;' : ''}"></div>
+                    <div class="rev-month-lbl">${BULAN_SHORT[i]}</div>
+                  </div>
+                `).join('')}
+              </div>
             </div>
-            <div class="field"><label>Uraian Pekerjaan / Belanja</label><input name="uraianPekerjaan" required placeholder="Contoh: Belanja ATK & Bahan Habis Pakai Kantor..."></div>
-            <div class="field">
-              <div class="inline-actions" style="justify-content:space-between;margin-bottom:6px;">
-                <label style="margin:0;">Rincian Barang / Jasa</label>
-                <button type="button" class="btn btn-outline btn-sm" id="bj-add-item">+ Tambah Baris Item</button>
+
+            <div class="card no-print">
+              <div class="inline-actions" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+                <div>
+                  <h3 style="margin:0;">📊 Rekapitulasi Pagu &amp; Realisasi 12 Bulan Per Kategori (TA ${esc(db.activeYear)})</h3>
+                  <div class="text-muted" style="font-size:12px;margin-top:2px;">
+                    Total Pagu: <b>${fmtRp(db.tPagu)}</b> • Realisasi: <b>${fmtRp(db.tReal)}</b> (${db.tPct.toFixed(1)}%) • Sisa: <b>${fmtRp(db.tSisa)}</b>
+                  </div>
+                </div>
+                <div class="inline-actions" style="gap:8px;">
+                  <button class="btn btn-primary btn-sm" id="bj-btn-goto-barjas">➕ Input Kwitansi</button>
+                  <button class="btn btn-outline btn-sm" id="bj-btn-goto-rekap">🖨 Cetak Rekap F4</button>
+                </div>
               </div>
               <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Nama Barang / Jasa</th><th>Vol</th><th>Satuan</th><th>Harga Satuan</th><th class="num">Jumlah</th><th></th></tr></thead>
-                  <tbody>${draftRows}</tbody>
+                <table class="rev-rekap-table" style="font-size:11px;">
+                  <thead>
+                    <tr>
+                      <th rowspan="2" style="min-width:210px;">KATEGORI BELANJA</th>
+                      <th rowspan="2" style="min-width:95px;">PAGU (Rp)</th>
+                      <th colspan="12">BULAN REALISASI (${esc(db.activeYear)})</th>
+                      <th rowspan="2" style="min-width:95px;">JUMLAH</th>
+                      <th rowspan="2" style="min-width:95px;">SISA PAGU</th>
+                      <th rowspan="2" style="min-width:125px;">CAPAIAN</th>
+                    </tr>
+                    <tr>${[1,2,3,4,5,6,7,8,9,10,11,12].map((n) => `<th style="min-width:68px;">${n}</th>`).join('')}</tr>
+                  </thead>
+                  <tbody>
+                    ${dashRowsHtml}
+                    <tr class="rev-row-total">
+                      <td class="center"><b>TOTAL TA ${esc(db.activeYear)}</b></td>
+                      <td class="num" style="white-space:nowrap;"><b>${fmtDec(db.tPagu)}</b></td>
+                      ${db.tBulan.map((v) => `<td class="num" style="white-space:nowrap;"><b>${v > 0 ? fmtDec(v) : '-'}</b></td>`).join('')}
+                      <td class="num" style="white-space:nowrap;"><b>${fmtDec(db.tReal)}</b></td>
+                      <td class="num" style="white-space:nowrap;"><b>${fmtDec(db.tSisa)}</b></td>
+                      <td class="center"><b>${db.tPct.toFixed(1)}%</b></td>
+                    </tr>
+                  </tbody>
                 </table>
               </div>
             </div>
-            <div class="field"><label>Total Bruto Manual (opsional jika tanpa rincian item)</label><input type="number" name="totalBruto" value="0"></div>
-            <button type="submit" class="btn btn-primary">💾 Simpan SPJ ke Cloudflare D1</button>
-          </form>`}
-        </div>
-        <div class="card no-print">
-          <h3>Daftar Transaksi SPJ (${d.transaksiList.length})</h3>
-          <div class="table-wrap"><table><thead><tr><th>ID / Tgl</th><th>Dana / Tipe</th><th>Uraian &amp; Penyedia</th><th class="num">Bruto</th><th class="num">Pajak</th><th class="num">Netto</th><th>Aksi</th></tr></thead><tbody>${spjRows || '<tr><td colspan="7" class="center text-muted">Belum ada transaksi SPJ.</td></tr>'}</tbody></table></div>
-        </div>
-      ` : ''}
+          ` : ''}
 
-      ${mState.activeTab === 'master' ? `
-        <div class="card no-print">
-          <h3>Master Penyedia / Toko</h3>
-          ${!isAdmin ? '' : `
-          <form id="bj-form-ven">
-            <div class="form-grid">
-              <div class="field"><label>Nama Toko / Penyedia</label><input name="namaToko" required></div>
-              <div class="field"><label>Pimpinan / Pemilik</label><input name="pimpinan"></div>
-              <div class="field"><label>NPWP</label><input name="npwp"></div>
-              <div class="field"><label>No. Rekening</label><input name="noRek"></div>
-              <div class="field"><label>Alamat</label><input name="alamat"></div>
-            </div>
-            <button type="submit" class="btn btn-primary">+ Tambah Penyedia</button>
-          </form>`}
-          <div class="table-wrap mt-12"><table><thead><tr><th>Nama Toko</th><th>Pimpinan</th><th>NPWP</th><th>No. Rek</th>${isAdmin ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${venRows || '<tr><td colspan="5" class="center text-muted">Belum ada penyedia.</td></tr>'}</tbody></table></div>
-        </div>
-        <div class="card no-print">
-          <h3>Master Rekening Belanja Barang &amp; Jasa</h3>
-          ${!isAdmin ? '' : `
-          <form id="bj-form-rek">
-            <div class="form-grid">
-              <div class="field"><label>Sumber Dana</label><select name="sumberDana"><option value="BLUD">BLUD</option><option value="BOK">BOK</option></select></div>
-              <div class="field"><label>Kode Rekening</label><input name="kodeRek" required placeholder="5.1.02.01.01.0024"></div>
-              <div class="field"><label>Uraian Rekening</label><input name="uraianRek" required></div>
-            </div>
-            <button type="submit" class="btn btn-primary">+ Tambah Rekening</button>
-          </form>`}
-          <div class="table-wrap mt-12"><table><thead><tr><th>Dana</th><th>Kode Rekening</th><th>Uraian</th>${isAdmin ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${rekRows || '<tr><td colspan="4" class="center text-muted">Belum ada rekening.</td></tr>'}</tbody></table></div>
-        </div>
-      ` : ''}
+          ${activeCat ? renderCategoryInputAndList(activeCat, d, isAdmin) : ''}
 
-      ${mState.activeTab === 'print' ? `
-        <div class="card">
-          <div class="print-toolbar no-print">
-            <div class="field" style="margin:0"><label>Dokumen Cetak</label>
-              <select id="bj-print-type">
-                <option value="KWITANSI" ${mState.docType === 'KWITANSI' ? 'selected' : ''}>1. Kwitansi Pembayaran (Portrait)</option>
-                <option value="BAST" ${mState.docType === 'BAST' ? 'selected' : ''}>2. Berita Acara Serah Terima / BAST (Portrait)</option>
-                <option value="REKAP" ${mState.docType === 'REKAP' ? 'selected' : ''}>3. Rekapitulasi SPJ Barang &amp; Jasa (Landscape)</option>
-              </select>
+          ${mState.activeTab === 'master' ? `
+            <div class="card no-print">
+              <h3>Master Penyedia / Toko</h3>
+              ${!isAdmin ? '' : `
+              <form id="bj-form-ven">
+                <div class="form-grid">
+                  <div class="field"><label>Nama Toko / Penyedia</label><input name="namaToko" required></div>
+                  <div class="field"><label>Pimpinan / Pemilik</label><input name="pimpinan"></div>
+                  <div class="field"><label>NPWP</label><input name="npwp"></div>
+                  <div class="field"><label>No. Rekening</label><input name="noRek"></div>
+                  <div class="field"><label>Alamat</label><input name="alamat"></div>
+                </div>
+                <button type="submit" class="btn btn-primary">+ Tambah Penyedia</button>
+              </form>`}
+              <div class="table-wrap mt-12"><table><thead><tr><th>Nama Toko</th><th>Pimpinan</th><th>NPWP</th><th>No. Rek</th>${isAdmin ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${venRows || '<tr><td colspan="5" class="center text-muted">Belum ada penyedia.</td></tr>'}</tbody></table></div>
             </div>
-            <div class="field" style="margin:0;grid-column:span 2"><label>Pilih SPJ</label><select id="bj-print-spj">${spjSelectOpts}</select></div>
-            <button class="btn btn-primary" id="bj-btn-print">🖨️ Cetak / PDF</button>
-          </div>
-          <div class="preview-stage">
-            <div id="bj-f4-paper" class="f4-paper ${mState.docType === 'REKAP' ? 'landscape' : 'portrait'}">
-              ${buildPrintHtml()}
+            <div class="card no-print">
+              <h3>Master Rekening Belanja Barang &amp; Jasa</h3>
+              ${!isAdmin ? '' : `
+              <form id="bj-form-rek">
+                <div class="form-grid">
+                  <div class="field"><label>Sumber Dana</label><select name="sumberDana"><option value="BLUD">BLUD</option><option value="BOK">BOK</option></select></div>
+                  <div class="field"><label>Kode Rekening</label><input name="kodeRek" required placeholder="5.1.02.01.01.0024"></div>
+                  <div class="field"><label>Uraian Rekening</label><input name="uraianRek" required></div>
+                </div>
+                <button type="submit" class="btn btn-primary">+ Tambah Rekening</button>
+              </form>`}
+              <div class="table-wrap mt-12"><table><thead><tr><th>Dana</th><th>Kode Rekening</th><th>Uraian</th>${isAdmin ? '<th>Aksi</th>' : ''}</tr></thead><tbody>${rekRows || '<tr><td colspan="4" class="center text-muted">Belum ada rekening.</td></tr>'}</tbody></table></div>
             </div>
-          </div>
-        </div>
-      ` : ''}
+          ` : ''}
+
+          ${mState.activeTab === 'print' ? `
+            <div class="card">
+              <div class="inline-actions no-print" style="justify-content:space-between;margin-bottom:12px;">
+                <h3 style="margin:0;">Pratinjau &amp; Cetak Kwitansi / Berita Acara F4</h3>
+                <span class="orient-pill">Orientasi: F4 ${mState.docType === 'REKAP' ? 'Landscape' : 'Portrait'}</span>
+              </div>
+              <div class="print-toolbar no-print">
+                <div class="field" style="margin:0"><label>Dokumen Cetak</label>
+                  <select id="bj-print-type">
+                    <option value="KWITANSI_PENYEDIA" ${mState.docType === 'KWITANSI_PENYEDIA' ? 'selected' : ''}>1. Kwitansi Penyedia (Tanpa Kotak Bendahara Kanan Atas)</option>
+                    <option value="KWITANSI_SWAKELOLA" ${mState.docType === 'KWITANSI_SWAKELOLA' ? 'selected' : ''}>2. Kwitansi Swakelola / Tagihan / PMT (Ada Kotak Bendahara)</option>
+                    <option value="BAP" ${mState.docType === 'BAP' ? 'selected' : ''}>3. Berita Acara Pembayaran / BAP (Portrait)</option>
+                    <option value="BAST" ${mState.docType === 'BAST' ? 'selected' : ''}>4. Berita Acara Penyerahan Barang ke Pengelola (Portrait)</option>
+                    <option value="REKAP" ${mState.docType === 'REKAP' ? 'selected' : ''}>5. Rekapitulasi SPJ Barang &amp; Jasa (Landscape)</option>
+                  </select>
+                </div>
+                <div class="field" style="margin:0;grid-column:span 2"><label>Pilih SPJ</label><select id="bj-print-spj">${spjSelectOpts}</select></div>
+                <button class="btn btn-primary" id="bj-btn-print">🖨️ Cetak / PDF</button>
+              </div>
+              <div class="preview-stage">
+                <div id="bj-f4-paper" class="f4-paper ${mState.docType === 'REKAP' ? 'landscape' : 'portrait'}">
+                  ${buildPrintHtml()}
+                </div>
+              </div>
+            </div>
+          ` : ''}
         </div>
       </div>
     `;
@@ -311,6 +705,20 @@
   function bindEvents(container) {
     container.querySelectorAll('[data-bj-tab]').forEach((b) => {
       b.addEventListener('click', () => { mState.activeTab = b.dataset.bjTab; renderUI(container); });
+    });
+
+    container.querySelector('#bj-dash-year')?.addEventListener('change', (e) => {
+      mState.selectedYear = e.target.value;
+      renderUI(container);
+    });
+    container.querySelector('#bj-btn-goto-barjas')?.addEventListener('click', () => {
+      mState.activeTab = 'barjas';
+      renderUI(container);
+    });
+    container.querySelector('#bj-btn-goto-rekap')?.addEventListener('click', () => {
+      mState.activeTab = 'print';
+      mState.docType = 'REKAP';
+      renderUI(container);
     });
 
     container.querySelector('#bj-add-item')?.addEventListener('click', () => {
@@ -342,6 +750,7 @@
         const res = await window.SPJ_API.post('/api/apps/BARJAS/spj', payload);
         mState.data = res.dashboard;
         mState.selectedSpjId = res.idSpj;
+        mState.docType = payload.tipeBelanja === 'PENYEDIA' ? 'KWITANSI_PENYEDIA' : 'KWITANSI_SWAKELOLA';
         mState.draftItems = [{ namaBarang: '', merk: '-', volume: 1, satuan: 'Paket', hargaSatuan: 0 }];
         mState.toast(res.message, 'success');
         renderUI(container);
@@ -351,7 +760,8 @@
     container.querySelectorAll('[data-bj-print-spj]').forEach((b) => {
       b.addEventListener('click', () => {
         mState.selectedSpjId = Number(b.dataset.bjPrintSpj);
-        mState.docType = 'KWITANSI';
+        const tipe = String(b.dataset.bjPrintTipe || '').toUpperCase();
+        mState.docType = tipe === 'PENYEDIA' ? 'KWITANSI_PENYEDIA' : 'KWITANSI_SWAKELOLA';
         mState.activeTab = 'print';
         renderUI(container);
       });
@@ -413,6 +823,8 @@
       const paper = container.querySelector('#bj-f4-paper');
       paper.className = `f4-paper ${mState.docType === 'REKAP' ? 'landscape' : 'portrait'}`;
       paper.innerHTML = buildPrintHtml();
+      const pill = container.querySelector('.orient-pill');
+      if (pill) pill.textContent = `Orientasi: F4 ${mState.docType === 'REKAP' ? 'Landscape' : 'Portrait'}`;
     };
     container.querySelector('#bj-print-type')?.addEventListener('change', updatePrint);
     container.querySelector('#bj-print-spj')?.addEventListener('change', updatePrint);
@@ -420,7 +832,7 @@
       const isLandscape = mState.docType === 'REKAP';
       let s = document.getElementById('spj-dynamic-page-style');
       if (!s) { s = document.createElement('style'); s.id = 'spj-dynamic-page-style'; document.head.appendChild(s); }
-      s.textContent = `@media print { @page { size: F4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 16mm; } }`;
+      s.textContent = `@media print { @page { size: F4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 12mm; } }`;
       window.print();
     });
   }
@@ -429,6 +841,8 @@
     async mount(container, { toast }) {
       mState.toast = toast || (() => {});
       mState.data = null;
+      mState.activeTab = 'dashboard';
+      mState.selectedYear = null;
       renderUI(container);
       try {
         await fetchData();
