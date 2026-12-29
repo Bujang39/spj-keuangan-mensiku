@@ -52,7 +52,7 @@
     auditLogs: [],
     editingUser: null,
     overview: null,
-    overviewFilter: { dana: 'SEMUA', bulan: 0 },
+    overviewFilter: { dana: 'SEMUA', bulan: 0, tahun: '' },
   };
 
   function el(id) {
@@ -248,9 +248,13 @@
 
   async function loadPortalOverview() {
     try {
-      const { dana, bulan } = state.overviewFilter;
-      const ov = await window.SPJ_API.get(`/api/public/overview?dana=${encodeURIComponent(dana)}&bulan=${bulan}`);
+      const { dana, bulan, tahun } = state.overviewFilter;
+      const thnQs = tahun ? `&tahun=${encodeURIComponent(tahun)}` : '';
+      const ov = await window.SPJ_API.get(`/api/public/overview?dana=${encodeURIComponent(dana)}&bulan=${bulan}${thnQs}`);
       state.overview = ov;
+      if (!state.overviewFilter.tahun && ov.filter?.tahun) {
+        state.overviewFilter.tahun = String(ov.filter.tahun);
+      }
       if (state.view === 'portal') render();
     } catch {
       // Tetap tampilkan kartu portal meski overview gagal dimuat
@@ -318,9 +322,13 @@
     const bj = mods.barjas || { jumlahSpj: 0, bruto: 0, pajak: 0, netto: 0 };
     const spp = mods.spp || { pagu: 0, spd: 0, realisasi: 0, persen: 0, jumlahSpp: 0 };
 
+    const activeTahun = f.tahun || ov?.filter?.tahun || state.portal.instansi?.TAHUN_ANGGARAN || String(new Date().getFullYear());
+    const availYears = ov?.availableYears?.length ? ov.availableYears : [Number(activeTahun)];
+    const yearOpts = availYears.map((y) => `<option value="${y}" ${String(activeTahun) === String(y) ? 'selected' : ''}>TA ${y}</option>`).join('');
+
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
     const monthFull = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    const monthOpts = `<option value="0" ${f.bulan === 0 ? 'selected' : ''}>Semua Bulan (TA ${esc(state.portal.instansi?.TAHUN_ANGGARAN || '2026')})</option>` +
+    const monthOpts = `<option value="0" ${f.bulan === 0 ? 'selected' : ''}>Semua Bulan (TA ${esc(activeTahun)})</option>` +
       monthFull.map((nm, i) => `<option value="${i + 1}" ${f.bulan === i + 1 ? 'selected' : ''}>${nm}</option>`).join('');
 
     const series = ov?.monthly || Array.from({ length: 12 }, (_, i) => ({ bulan: i + 1, pengeluaran: 0, penerimaan: 0, barjas: 0 }));
@@ -352,6 +360,8 @@
           </div>
         </div>
         <div class="inline-actions">
+          <strong style="font-size:13px;color:#0f172a;">Tahun:</strong>
+          <select id="ov-year-select" class="portal-month-select" style="min-width:118px;">${yearOpts}</select>
           <strong style="font-size:13px;color:#0f172a;">Periode:</strong>
           <select id="ov-month-select" class="portal-month-select">${monthOpts}</select>
         </div>
@@ -882,6 +892,14 @@
         loadPortalOverview();
       });
     });
+
+    const ovYear = el('ov-year-select');
+    if (ovYear) {
+      ovYear.addEventListener('change', () => {
+        state.overviewFilter.tahun = String(ovYear.value || '');
+        loadPortalOverview();
+      });
+    }
 
     const ovMonth = el('ov-month-select');
     if (ovMonth) {

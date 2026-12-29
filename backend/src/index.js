@@ -214,11 +214,31 @@ async function handleRequest(request, env) {
     const dana = String(url.searchParams.get('dana') || 'SEMUA').trim().toUpperCase();
     const bulan = Math.max(0, Math.min(12, Number(url.searchParams.get('bulan')) || 0));
 
-    const instRow = await env.DB.prepare("SELECT value FROM master_instansi WHERE key = 'TAHUN_ANGGARAN'").first();
-    const tahun = String(instRow?.value || new Date().getFullYear());
+    const [instRow, yrsExp, yrsRev, yrsBj, yrsSpp] = await Promise.all([
+      env.DB.prepare("SELECT value FROM master_instansi WHERE key = 'TAHUN_ANGGARAN'").first(),
+      env.DB.prepare('SELECT DISTINCT tahun AS y FROM exp_jurnal_transaksi WHERE tahun IS NOT NULL').all(),
+      env.DB.prepare("SELECT DISTINCT CAST(substr(tanggal, 1, 4) AS INTEGER) AS y FROM rev_bku_sts WHERE length(tanggal) >= 4").all(),
+      env.DB.prepare("SELECT DISTINCT CAST(substr(tgl_kwitansi, 1, 4) AS INTEGER) AS y FROM bj_transaksi_spj WHERE length(tgl_kwitansi) >= 4").all(),
+      env.DB.prepare("SELECT DISTINCT CAST(substr(tgl_spp, 1, 4) AS INTEGER) AS y FROM spp_header WHERE length(tgl_spp) >= 4").all(),
+    ]);
+
+    const defaultYear = Number(instRow?.value) || new Date().getFullYear();
+    const yearSet = new Set([defaultYear]);
+    for (const res of [yrsExp, yrsRev, yrsBj, yrsSpp]) {
+      for (const r of res.results || []) {
+        const y = Number(r.y);
+        if (Number.isInteger(y) && y >= 2000 && y <= 2100) yearSet.add(y);
+      }
+    }
+    const availableYears = Array.from(yearSet).sort((a, b) => a - b);
+
+    const reqTahunRaw = Number(url.searchParams.get('tahun'));
+    const tahun = Number.isInteger(reqTahunRaw) && reqTahunRaw >= 2000 && reqTahunRaw <= 2100 ? reqTahunRaw : defaultYear;
+    const tahunStr = String(tahun);
 
     // Modul A: Pengeluaran
     const expDanaSql = dana === 'BLUD' ? "AND jenis_dana = 'BLUD'" : dana === 'NON_BLUD' ? "AND jenis_dana != 'BLUD'" : '';
+    const expThnSql = `AND tahun = ${tahun}`;
     const expBlnSql = bulan > 0 ? `AND bulan = ${bulan}` : '';
     const [expPaguRow, expTrxRow, expMonthlyRes] = await Promise.all([
       env.DB.prepare(`SELECT COALESCE(SUM(pagu), 0) AS pagu FROM exp_rekening WHERE 1=1 ${expDanaSql}`).first(),
@@ -228,12 +248,12 @@ async function handleRequest(request, env) {
                 COALESCE(SUM(CASE WHEN tipe = 'PENERIMAAN' THEN bruto ELSE 0 END), 0) AS penerimaan,
                 COALESCE(SUM(total_pajak), 0) AS pajak
          FROM exp_jurnal_transaksi
-         WHERE 1=1 ${expDanaSql} ${expBlnSql}`
+         WHERE 1=1 ${expThnSql} ${expDanaSql} ${expBlnSql}`
       ).first(),
       env.DB.prepare(
         `SELECT bulan, COALESCE(SUM(bruto), 0) AS total
          FROM exp_jurnal_transaksi
-         WHERE tipe = 'PENGELUARAN' ${expDanaSql}
+         WHERE tipe = 'PENGELUARAN' ${expThnSql} ${expDanaSql}
          GROUP BY bulan ORDER BY bulan ASC`
       ).all(),
     ]);
@@ -244,18 +264,19 @@ async function handleRequest(request, env) {
 
     // Modul B: Penerimaan
     const blnPad = bulan > 0 ? String(bulan).padStart(2, '0') : '';
+    const revThnSql = `AND substr(tanggal, 1, 4) = '${tahunStr}'`;
     const revBlnSql = bulan > 0 ? `AND substr(tanggal, 6, 2) = '${blnPad}'` : '';
     const [revPaguRow, revBkuRow, revKasirRow, revMonthlyRes] = await Promise.all([
       env.DB.prepare('SELECT COALESCE(SUM(pagu_target), 0) AS target FROM rev_rekening_pagu').first(),
       env.DB.prepare(
         `SELECT COALESCE(SUM(penerimaan), 0) AS realisasi,
                 COALESCE(SUM(pengeluaran), 0) AS setor_sts
-         FROM rev_bku_sts WHERE 1=1 ${revBlnSql}`
+         FROM rev_bku_sts WHERE 1=1 ${revThnSql} ${revBlnSql}`
       ).first(),
-      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_bayar), 0) AS total FROM rev_kasir_harian WHERE 1=1 ${revBlnSql}`).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_bayar), 0) AS total FROM rev_kasir_harian WHERE 1=1 ${revThnSql} ${revBlnSql}`).first(),
       env.DB.prepare(
         `SELECT CAST(substr(tanggal, 6, 2) AS INTEGER) AS bulan, COALESCE(SUM(penerimaan), 0) AS total
-         FROM rev_bku_sts GROUP BY bulan ORDER BY bulan ASC`
+         FROM rev_bku_sts WHERE 1=1 ${revThnSql} GROUP BY bulan ORDER BY bulan ASC`
       ).all(),
     ]);
 
@@ -265,6 +286,7 @@ async function handleRequest(request, env) {
 
     // Modul C: Barang & Jasa
     const bjDanaSql = dana === 'BLUD' ? "AND sumber_dana = 'BLUD'" : dana === 'NON_BLUD' ? "AND sumber_dana != 'BLUD'" : '';
+    const bjThnSql = `AND substr(tgl_kwitansi, 1, 4) = '${tahunStr}'`;
     const bjBlnSql = bulan > 0 ? `AND substr(tgl_kwitansi, 6, 2) = '${blnPad}'` : '';
     const [bjRow, bjMonthlyRes] = await Promise.all([
       env.DB.prepare(
@@ -272,21 +294,22 @@ async function handleRequest(request, env) {
                 COALESCE(SUM(total_bruto), 0) AS bruto,
                 COALESCE(SUM(ppn + phr + pph22), 0) AS pajak,
                 COALESCE(SUM(netto), 0) AS netto
-         FROM bj_transaksi_spj WHERE 1=1 ${bjDanaSql} ${bjBlnSql}`
+         FROM bj_transaksi_spj WHERE 1=1 ${bjThnSql} ${bjDanaSql} ${bjBlnSql}`
       ).first(),
       env.DB.prepare(
         `SELECT CAST(substr(tgl_kwitansi, 6, 2) AS INTEGER) AS bulan, COALESCE(SUM(total_bruto), 0) AS total
-         FROM bj_transaksi_spj WHERE tgl_kwitansi IS NOT NULL ${bjDanaSql}
+         FROM bj_transaksi_spj WHERE tgl_kwitansi IS NOT NULL ${bjThnSql} ${bjDanaSql}
          GROUP BY bulan ORDER BY bulan ASC`
       ).all(),
     ]);
 
     // Modul D: SPP, SPM & SKPB BLUD
+    const sppThnSql = `AND substr(tgl_spp, 1, 4) = '${tahunStr}'`;
     const sppBlnSql = bulan > 0 ? `AND substr(tgl_spp, 6, 2) = '${blnPad}'` : '';
     const [sppPaguRow, sppSpdRow, sppHdrRow] = await Promise.all([
       env.DB.prepare('SELECT COALESCE(SUM(pagu), 0) AS pagu FROM spp_rekening_pagu').first(),
-      env.DB.prepare('SELECT COALESCE(SUM(dana_masuk), 0) AS spd FROM spp_spd').first(),
-      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_belanja), 0) AS realisasi FROM spp_header WHERE 1=1 ${sppBlnSql}`).first(),
+      env.DB.prepare(`SELECT COALESCE(SUM(dana_masuk), 0) AS spd FROM spp_spd WHERE substr(tgl_spd, 1, 4) = '${tahunStr}'`).first(),
+      env.DB.prepare(`SELECT COUNT(*) AS cnt, COALESCE(SUM(total_belanja), 0) AS realisasi FROM spp_header WHERE 1=1 ${sppThnSql} ${sppBlnSql}`).first(),
     ]);
     const sppPagu = dana === 'NON_BLUD' ? 0 : Number(sppPaguRow?.pagu) || 0;
     const sppSpd = dana === 'NON_BLUD' ? 0 : Number(sppSpdRow?.spd) || 0;
@@ -315,7 +338,8 @@ async function handleRequest(request, env) {
 
     return jsonResponse(
       {
-        filter: { dana, bulan, tahun },
+        filter: { dana, bulan, tahun: tahunStr },
+        availableYears,
         modules: {
           pengeluaran: {
             pagu: expPagu,
