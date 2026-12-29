@@ -161,7 +161,7 @@
 /* Highlight baris sesuai PDF resmi */
 .row-red td {
   background: #c00000 !important;
-  color: #000 !important;
+  color: #ffffff !important;
   font-weight: 700;
 }
 

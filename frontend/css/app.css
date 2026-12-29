@@ -1335,3 +1335,179 @@ th {
 
 .donut-stat-row span { color: #64748b; }
 .donut-stat-row strong { color: #0f172a; font-variant-numeric: tabular-nums; }
+
+/* === Colorful Modul B Revenue Dashboard === */
+.rev-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 1024px) {
+  .rev-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  .rev-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rev-kpi-card {
+  border-radius: 14px;
+  padding: 16px 18px;
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  position: relative;
+  overflow: hidden;
+}
+
+.rev-kpi-card span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  opacity: 0.9;
+  margin-bottom: 6px;
+}
+
+.rev-kpi-card strong {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.rev-kpi-card small {
+  display: block;
+  margin-top: 6px;
+  font-size: 11.5px;
+  opacity: 0.92;
+}
+
+.rev-kpi-teal { background: linear-gradient(135deg, #0f766e, #14b8a6); }
+.rev-kpi-blue { background: linear-gradient(135deg, #1d4ed8, #38bdf8); }
+.rev-kpi-amber { background: linear-gradient(135deg, #d97706, #fbbf24); }
+.rev-kpi-purple { background: linear-gradient(135deg, #6d28d9, #a78bfa); }
+
+.rev-rekap-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.rev-rekap-table th,
+.rev-rekap-table td {
+  border: 1px solid #cbd5e1;
+  padding: 6px 6px;
+  vertical-align: middle;
+}
+
+.rev-rekap-table thead th {
+  background: linear-gradient(135deg, #0f172a, #0f766e);
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  font-size: 10.5px;
+}
+
+.rev-rekap-table tbody tr:nth-child(even) td {
+  background: #f8fafc;
+}
+
+.rev-rekap-table tbody tr:hover td {
+  background: #f0fdfa;
+}
+
+.rev-rekap-table .rev-row-total td {
+  background: linear-gradient(135deg, #fef08a, #fde047) !important;
+  color: #0f172a !important;
+  font-weight: 800;
+  border-top: 2px solid #0f172a;
+}
+
+.rev-rekap-table .rev-row-grp td {
+  background: linear-gradient(135deg, #e0f2fe, #bae6fd) !important;
+  color: #0c4a6e !important;
+  font-weight: 700;
+}
+
+.rev-bar-wrap {
+  width: 72px;
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 5px;
+}
+
+.rev-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0d9488, #22c55e);
+}
+
+.rev-bar-fill.warn { background: linear-gradient(90deg, #f59e0b, #fbbf24); }
+.rev-bar-fill.low { background: linear-gradient(90deg, #ef4444, #f87171); }
+
+.rev-pct-pill {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.rev-pct-pill.high { background: #dcfce7; color: #166534; }
+.rev-pct-pill.mid { background: #fef3c7; color: #92400e; }
+.rev-pct-pill.low { background: #fee2e2; color: #991b1b; }
+
+.rev-month-chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  height: 120px;
+  padding: 12px 8px 4px;
+  background: linear-gradient(180deg, #f8fafc 0%, #f0fdfa 100%);
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+}
+
+.rev-month-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.rev-month-bar {
+  width: 100%;
+  max-width: 28px;
+  min-height: 4px;
+  border-radius: 6px 6px 2px 2px;
+  background: linear-gradient(180deg, #14b8a6, #0284c7);
+  transition: height 0.25s ease;
+}
+
+.rev-month-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #475569;
+}
+
+/* Modal preview scroll / STS slip page break */
+.sts-slip {
+  border: 1px solid #000;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  page-break-inside: avoid;
+}
