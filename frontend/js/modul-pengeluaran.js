@@ -16,6 +16,7 @@
     activeTab: 'print', // Default: langsung tampil Pratinjau & Cetak F4 di dashboard
     isAdmin: false,
     docType: 'PENGANTAR',
+    editingAccount: null,
     toast: () => {},
   };
 
@@ -639,6 +640,7 @@
           </tr>`).join('')
       : `<tr><td colspan="${isAdmin ? 8 : 7}" class="center text-muted">Belum ada transaksi pada bulan ini.</td></tr>`;
 
+    const ea = mState.editingAccount;
     const accRows = accountsFiltered.length
       ? accountsFiltered.map((a) => `
           <tr>
@@ -649,13 +651,17 @@
             <td class="num">${fmtRp(a.pagu)}</td>
             <td class="num">${fmtRp(a.realIni)}</td>
             <td class="num">${fmtRp(a.sisaPagu)}</td>
-            ${isAdmin ? `<td><button class="btn btn-danger btn-sm" data-exp-del-acc="${esc(a.id)}">Hapus</button></td>` : ''}
+            ${isAdmin ? `<td><div class="inline-actions"><button class="btn btn-outline btn-sm" data-exp-edit-acc="${esc(a.id)}">✏ Edit</button><button class="btn btn-danger btn-sm" data-exp-del-acc="${esc(a.id)}">Hapus</button></div></td>` : ''}
           </tr>`).join('')
       : `<tr><td colspan="${isAdmin ? 8 : 7}" class="center text-muted">Belum ada akun belanja terdaftar.</td></tr>`;
 
-    const kelompokOpts = f.jenisDana === 'BLUD'
+    const activeAccDana = ea?.jenisDana || f.jenisDana;
+    const kelompokOpts = activeAccDana === 'BLUD'
       ? ['BELANJA PEGAWAI BLUD', 'Belanja Barang Pakai Habis', 'Belanja Jasa Kantor', 'Belanja Iuran Jaminan/Asuransi', 'Belanja Sewa', 'Belanja Kursus/Pelatihan, Sosialisasi, Bimbingan Teknis serta Pendidikan dan Pelatihan', 'Belanja Pemeliharaan', 'Belanja Perjalanan Dinas', 'BELANJA MODAL']
       : ['Belanja Gaji dan Tunjangan ASN', 'Belanja Gaji PPPK Paruh Waktu', 'Belanja Tenaga Kesehatan Kontrak', 'Belanja BOK'];
+    if (ea?.kelompokFilter && !kelompokOpts.includes(ea.kelompokFilter)) {
+      kelompokOpts.unshift(ea.kelompokFilter);
+    }
 
     const noSuratDefault = f.jenisDana === 'BLUD' ? d.meta.noSpjBlud : d.meta.noSpjNon;
     const isLandscape = ['SPJ', 'BKU', 'REKAP_BULANAN', 'PAJAK'].includes(mState.docType);
@@ -733,19 +739,22 @@
 
       ${mState.activeTab === 'accounts' ? `
         <div class="card no-print">
-          <h3>Tambah Akun Belanja (${esc(f.jenisDana)})</h3>
+          <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;">
+            <h3 style="margin:0;">${ea ? `Edit Akun Belanja (${esc(ea.id)})` : `Tambah Akun Belanja (${esc(f.jenisDana)})`}</h3>
+            ${ea ? `<button class="btn btn-outline btn-sm" id="exp-cancel-edit-acc">Batal Edit</button>` : ''}
+          </div>
           ${!isAdmin ? `<div class="notice notice-warn">Mode Lihat Saja (VIEWER).</div>` : `
           <form id="exp-form-acc">
             <div class="form-grid">
-              <div class="field"><label>Jenis Dana</label><select name="jenisDana"><option value="BLUD" ${f.jenisDana === 'BLUD' ? 'selected' : ''}>BLUD</option><option value="NON_BLUD" ${f.jenisDana === 'NON_BLUD' ? 'selected' : ''}>NON_BLUD</option></select></div>
-              <div class="field"><label>Kelompok Filter</label><select name="kelompokFilter">${kelompokOpts.map((k) => `<option value="${esc(k)}">${esc(k)}</option>`).join('')}</select></div>
-              <div class="field"><label>Jenis SPJ</label><select name="jenisSpj"><option value="LS_BARJAS">SPJ - LS Barang &amp; Jasa</option><option value="LS_GAJI">SPJ - LS Gaji</option><option value="UP_GU_TU">SPJ - UP/GU/TU</option></select></div>
-              <div class="field"><label>Pagu Anggaran (Rp)</label><input type="number" name="pagu" min="0" value="0" required></div>
-              <div class="field"><label>Kode Sub Kegiatan</label><input name="kodeSubKeg" value="${esc(d.meta.kodeInstansi || '1.02.01.2.10.0001')}"></div>
-              <div class="field"><label>Kode Rekening</label><input name="kodeRek" required placeholder="5.1.02.01.01.0024"></div>
+              <div class="field"><label>Jenis Dana</label><select name="jenisDana"><option value="BLUD" ${activeAccDana === 'BLUD' ? 'selected' : ''}>BLUD</option><option value="NON_BLUD" ${activeAccDana === 'NON_BLUD' ? 'selected' : ''}>NON_BLUD</option></select></div>
+              <div class="field"><label>Kelompok Filter</label><select name="kelompokFilter">${kelompokOpts.map((k) => `<option value="${esc(k)}" ${ea?.kelompokFilter === k ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select></div>
+              <div class="field"><label>Jenis SPJ</label><select name="jenisSpj"><option value="LS_BARJAS" ${(ea?.jenisSpj || 'LS_BARJAS') === 'LS_BARJAS' ? 'selected' : ''}>SPJ - LS Barang &amp; Jasa</option><option value="LS_GAJI" ${ea?.jenisSpj === 'LS_GAJI' ? 'selected' : ''}>SPJ - LS Gaji</option><option value="UP_GU_TU" ${ea?.jenisSpj === 'UP_GU_TU' ? 'selected' : ''}>SPJ - UP/GU/TU</option></select></div>
+              <div class="field"><label>Pagu Anggaran (Rp)</label><input type="number" name="pagu" min="0" value="${ea ? ea.pagu : 0}" required></div>
+              <div class="field"><label>Kode Sub Kegiatan</label><input name="kodeSubKeg" value="${esc(ea?.kodeSubKeg || d.meta.kodeInstansi || '1.02.01.2.10.0001')}"></div>
+              <div class="field"><label>Kode Rekening</label><input name="kodeRek" value="${esc(ea?.kodeRek || '')}" required placeholder="5.1.02.01.01.0024"></div>
             </div>
-            <div class="field"><label>Uraian Akun Belanja</label><input name="uraian" required placeholder="Nama akun belanja..."></div>
-            <button type="submit" class="btn btn-primary">➕ Tambah Akun Belanja</button>
+            <div class="field"><label>Uraian Akun Belanja</label><input name="uraian" value="${esc(ea?.uraian || '')}" required placeholder="Nama akun belanja..."></div>
+            <button type="submit" class="btn btn-primary">${ea ? '💾 Simpan Perubahan Akun' : '➕ Tambah Akun Belanja'}</button>
           </form>`}
         </div>
         <div class="card no-print">
@@ -861,14 +870,37 @@
       });
     });
 
+    container.querySelector('#exp-cancel-edit-acc')?.addEventListener('click', () => {
+      mState.editingAccount = null;
+      renderUI(container);
+    });
+
+    container.querySelectorAll('[data-exp-edit-acc]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const found = mState.data.accounts.find((a) => a.id === btn.dataset.expEditAcc);
+        if (found) {
+          mState.editingAccount = found;
+          mState.activeTab = 'accounts';
+          renderUI(container);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+      });
+    });
+
     container.querySelector('#exp-form-acc')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
       const payload = Object.fromEntries(fd.entries());
       try {
-        const res = await window.SPJ_API.post(`/api/apps/PENGELUARAN/accounts?bulan=${mState.data.filter.bulan}`, payload);
+        let res;
+        if (mState.editingAccount) {
+          res = await window.SPJ_API.put(`/api/apps/PENGELUARAN/accounts/${encodeURIComponent(mState.editingAccount.id)}?bulan=${mState.data.filter.bulan}`, payload);
+        } else {
+          res = await window.SPJ_API.post(`/api/apps/PENGELUARAN/accounts?bulan=${mState.data.filter.bulan}`, payload);
+        }
+        mState.editingAccount = null;
         mState.data = res.dashboard;
-        mState.toast(res.message || 'Akun ditambahkan.', 'success');
+        mState.toast(res.message || 'Akun tersimpan.', 'success');
         renderUI(container);
       } catch (err) {
         mState.toast(err.message, 'error');
@@ -880,6 +912,7 @@
         if (!confirm(`Hapus akun ${btn.dataset.expDelAcc}?`)) return;
         try {
           const res = await window.SPJ_API.del(`/api/apps/PENGELUARAN/accounts/${encodeURIComponent(btn.dataset.expDelAcc)}?bulan=${mState.data.filter.bulan}`);
+          if (mState.editingAccount?.id === btn.dataset.expDelAcc) mState.editingAccount = null;
           mState.data = res.dashboard;
           mState.toast(res.message || 'Akun dihapus.', 'success');
           renderUI(container);

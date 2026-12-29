@@ -428,6 +428,62 @@ export async function handlePengeluaranRequest(request, env, path, method) {
     return jsonResponse({ ok: true, id: newId, message: `Akun baru (${newId}) berhasil ditambahkan.`, dashboard }, 201, request, env);
   }
 
+  // PUT Edit Akun Belanja (Admin only)
+  const accPutMatch = path.match(/^\/api\/apps\/PENGELUARAN\/accounts\/([A-Za-z0-9_-]+)$/);
+  if (method === 'PUT' && accPutMatch) {
+    const { session } = await requireAppAccess(request, env, 'PENGELUARAN', true);
+    const accId = accPutMatch[1];
+    const existing = await env.DB.prepare('SELECT id FROM exp_rekening WHERE id = ?').bind(accId).first();
+    if (!existing) throw new HttpError(404, `Akun ${accId} tidak ditemukan.`);
+
+    const acc = await readJsonBody(request);
+    const jenisDana = String(acc.jenisDana || 'BLUD').trim().toUpperCase();
+    const kelompokFilter = String(acc.kelompokFilter || '').trim();
+    const kodeRek = String(acc.kodeRek || '').trim();
+    const uraian = String(acc.uraian || '').trim();
+    const pagu = Number(acc.pagu) || 0;
+
+    if (!kodeRek || !uraian || !kelompokFilter) {
+      throw new HttpError(400, 'Kelompok, kode rekening, dan uraian wajib diisi.');
+    }
+
+    await env.DB
+      .prepare(
+        `UPDATE exp_rekening
+         SET jenis_dana = ?, kelompok_filter = ?, kategori_utama = ?, sub_kelompok = ?,
+             kode_sub_keg = ?, kode_rek = ?, uraian = ?, jenis_spj = ?, pagu = ?,
+             updated_at = datetime('now')
+         WHERE id = ?`
+      )
+      .bind(
+        jenisDana,
+        kelompokFilter,
+        String(acc.kategoriUtama || kelompokFilter).trim(),
+        String(acc.subKelompok || kelompokFilter).trim(),
+        String(acc.kodeSubKeg || '1.02.01.2.10.0001').trim(),
+        kodeRek,
+        uraian,
+        String(acc.jenisSpj || 'LS_BARJAS').trim(),
+        pagu,
+        accId
+      )
+      .run();
+
+    await writeAuditLog(env.DB, {
+      userId: session.id,
+      username: session.username,
+      appCode: 'PENGELUARAN',
+      action: 'UPDATE_ACCOUNT',
+      detail: `Edit akun ${accId} (${kodeRek} - ${uraian.slice(0, 50)}) Pagu Rp ${pagu.toLocaleString('id-ID')}`,
+    });
+
+    const dashboard = await buildPengeluaranDashboard(env.DB, {
+      bulan: Number(url.searchParams.get('bulan')) || undefined,
+      jenisDana,
+    });
+    return jsonResponse({ ok: true, id: accId, message: `Akun ${accId} berhasil diperbarui.`, dashboard }, 200, request, env);
+  }
+
   // DELETE Hapus Akun Belanja (Admin only)
   const accDelMatch = path.match(/^\/api\/apps\/PENGELUARAN\/accounts\/([A-Za-z0-9_-]+)$/);
   if (method === 'DELETE' && accDelMatch) {
