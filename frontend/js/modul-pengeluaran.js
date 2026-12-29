@@ -1,7 +1,7 @@
 /**
  * Modul A: SPJ Bendahara Pengeluaran (E-SPJ & BKU Terpadu)
  * Format print F4 disesuaikan dengan PDF resmi UPTD Puskesmas Mensiku (BLUD & Non-BLUD).
- * - Default tab saat masuk: Pratinjau & Cetak F4 (Halaman Terakhir).
+ * - Default tab saat masuk: Pagu & Rekap Belanja 12 Bulan (terintegrasi).
  * - BKU hanya menampilkan baris transaksi yang ada angka (bruto > 0).
  * - Semua format lain tampil FULL beserta blok subtotal, pajak & tanda tangan.
  */
@@ -13,10 +13,12 @@
 
   let mState = {
     data: null,
-    activeTab: 'print', // Default: langsung tampil Dashboard Rekap Belanja & Realisasi 12 Bulan
+    activeTab: 'accounts', // Default: Dashboard terpadu Pagu & Rekap Belanja 12 Bulan
     isAdmin: false,
     docType: 'REKAP_BULANAN',
     editingAccount: null,
+    showAccountForm: false,
+    accountSearch: '',
     toast: () => {},
   };
 
@@ -605,6 +607,113 @@
     `;
   }
 
+  function buildIntegratedRekapTableHtml(d, accountsFiltered, isAdmin, searchQuery) {
+    const f = d.filter;
+    const dana = f.jenisDana;
+    const q = (searchQuery || '').trim().toLowerCase();
+    const listToShow = q
+      ? accountsFiltered.filter(
+          (a) =>
+            String(a.kodeRek || '').toLowerCase().includes(q) ||
+            String(a.uraian || '').toLowerCase().includes(q) ||
+            String(a.kelompokFilter || '').toLowerCase().includes(q) ||
+            String(a.id || '').toLowerCase().includes(q)
+        )
+      : accountsFiltered;
+
+    let tPagu = 0, tReal = 0, tSisa = 0;
+    const tBulan = Array(12).fill(0);
+    const groups = new Map();
+    listToShow.forEach((a) => {
+      const k = a.kelompokFilter || 'LAINNYA';
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k).push(a);
+    });
+
+    const totalCols = isAdmin ? 18 : 17;
+    const grpHtml = [];
+    groups.forEach((list, gName) => {
+      let gp = 0, gReal = 0, gSisa = 0;
+      const gBul = Array(12).fill(0);
+      const child = list.map((a) => {
+        const perB = Array(12).fill(0);
+        d.allTransactions.forEach((t) => {
+          if (t.tipe === 'PENGELUARAN' && t.jenisDana === dana && t.idAkun === a.id && t.bulan >= 1 && t.bulan <= 12) {
+            perB[t.bulan - 1] += t.bruto;
+          }
+        });
+        const real = perB.reduce((s, v, idx) => { gBul[idx] += v; tBulan[idx] += v; return s + v; }, 0);
+        const sisa = a.pagu - real;
+        gp += a.pagu; gReal += real; gSisa += sisa;
+        tPagu += a.pagu; tReal += real; tSisa += sisa;
+        return `<tr>
+          <td style="white-space:nowrap;">${esc(a.kodeRek)}</td>
+          <td style="padding-left:8px;min-width:190px;">${esc(a.uraian)}</td>
+          <td class="num" style="white-space:nowrap;">${fmtAcc(a.pagu)}</td>
+          ${perB.map((v) => `<td class="num" style="white-space:nowrap;">${v ? fmtAcc(v) : ''}</td>`).join('')}
+          <td class="num" style="white-space:nowrap;font-weight:600;">${fmtAcc(real)}</td>
+          <td class="num" style="white-space:nowrap;font-weight:600;">${fmtAcc(sisa)}</td>
+          ${isAdmin ? `<td class="center" style="white-space:nowrap;"><div class="inline-actions" style="flex-wrap:nowrap;gap:4px;"><button class="btn btn-outline btn-sm" style="padding:3px 7px;font-size:11px;" data-exp-edit-acc="${esc(a.id)}">✏ Edit</button><button class="btn btn-danger btn-sm" style="padding:3px 7px;font-size:11px;" data-exp-del-acc="${esc(a.id)}">Hapus</button></div></td>` : ''}
+        </tr>`;
+      }).join('');
+      const cls = gName.toUpperCase().includes('MODAL') ? 'row-green' : 'row-yellow';
+      grpHtml.push(`<tr class="${cls}">
+        <td></td>
+        <td>${esc(gName)}</td>
+        <td class="num" style="white-space:nowrap;">${fmtAcc(gp)}</td>
+        ${gBul.map((v) => `<td class="num" style="white-space:nowrap;">${fmtAcc(v)}</td>`).join('')}
+        <td class="num" style="white-space:nowrap;">${fmtAcc(gReal)}</td>
+        <td class="num" style="white-space:nowrap;">${fmtAcc(gSisa)}</td>
+        ${isAdmin ? '<td></td>' : ''}
+      </tr>${child}`);
+    });
+
+    const pct = tPagu > 0 ? ((tReal / tPagu) * 100).toFixed(1) : '0.0';
+    return {
+      count: listToShow.length,
+      tPagu,
+      tReal,
+      tSisa,
+      pct,
+      html: `
+        <table class="doc-table rekap-12" style="font-size:11px;">
+          <thead>
+            <tr>
+              <th rowspan="2" style="min-width:110px;">KODE<br>REKENING</th>
+              <th rowspan="2" style="min-width:210px;">URAIAN</th>
+              <th rowspan="2" style="min-width:95px;">PAGU</th>
+              <th colspan="12">BULAN REALISASI (${esc(d.meta.tahun)})</th>
+              <th rowspan="2" style="min-width:95px;">JUMLAH<br>REALISASI</th>
+              <th rowspan="2" style="min-width:95px;">SISA PAGU</th>
+              ${isAdmin ? `<th rowspan="2" style="min-width:105px;">AKSI</th>` : ''}
+            </tr>
+            <tr>${[1,2,3,4,5,6,7,8,9,10,11,12].map((n) => `<th style="min-width:74px;">${n}</th>`).join('')}</tr>
+          </thead>
+          <tbody>
+            <tr class="row-red">
+              <td>1.02</td>
+              <td>URUSAN PEMERINTAHAN BIDANG KESEHATAN</td>
+              <td class="num" style="white-space:nowrap;">${fmtAcc(tPagu)}</td>
+              ${tBulan.map((v) => `<td class="num" style="white-space:nowrap;">${fmtAcc(v)}</td>`).join('')}
+              <td class="num" style="white-space:nowrap;">${fmtAcc(tReal)}</td>
+              <td class="num" style="white-space:nowrap;">${fmtAcc(tSisa)}</td>
+              ${isAdmin ? '<td></td>' : ''}
+            </tr>
+            ${grpHtml.join('') || `<tr><td colspan="${totalCols}" class="center">Tidak ada akun belanja yang cocok.</td></tr>`}
+            <tr class="row-subtotal">
+              <td colspan="2" class="center"><b>JUMLAH (${pct}%)</b></td>
+              <td class="num" style="white-space:nowrap;"><b>${fmtAcc(tPagu)}</b></td>
+              ${tBulan.map((v) => `<td class="num" style="white-space:nowrap;"><b>${fmtAcc(v)}</b></td>`).join('')}
+              <td class="num" style="white-space:nowrap;"><b>${fmtAcc(tReal)}</b></td>
+              <td class="num" style="white-space:nowrap;"><b>${fmtAcc(tSisa)}</b></td>
+              ${isAdmin ? '<td></td>' : ''}
+            </tr>
+          </tbody>
+        </table>
+      `,
+    };
+  }
+
   function renderUI(container) {
     const d = mState.data;
     if (!d) {
@@ -624,7 +733,7 @@
     const accountsFiltered = d.accounts.filter((a) => a.jenisDana === f.jenisDana && (f.jenisDana !== 'NON_BLUD' || f.katNonBlud === 'SEMUA NON BLUD' || a.kelompokFilter === f.katNonBlud));
     const accOpts = accountsFiltered.length
       ? accountsFiltered.map((a) => `<option value="${esc(a.id)}">[${esc(a.kelompokFilter)}] ${esc(a.kodeRek)} - ${esc(a.uraian)}</option>`).join('')
-      : `<option value="">-- Belum ada akun, tambahkan di tab Akun --</option>`;
+      : `<option value="">-- Belum ada akun, tambahkan di tab Pagu & Rekap --</option>`;
 
     const txRows = d.transactions.length
       ? d.transactions.map((t, i) => `
@@ -641,19 +750,7 @@
       : `<tr><td colspan="${isAdmin ? 8 : 7}" class="center text-muted">Belum ada transaksi pada bulan ini.</td></tr>`;
 
     const ea = mState.editingAccount;
-    const accRows = accountsFiltered.length
-      ? accountsFiltered.map((a) => `
-          <tr>
-            <td><strong>${esc(a.id)}</strong></td>
-            <td>${esc(a.kelompokFilter)}</td>
-            <td>${esc(a.kodeRek)}</td>
-            <td>${esc(a.uraian)}</td>
-            <td class="num">${fmtRp(a.pagu)}</td>
-            <td class="num">${fmtRp(a.realIni)}</td>
-            <td class="num">${fmtRp(a.sisaPagu)}</td>
-            ${isAdmin ? `<td><div class="inline-actions"><button class="btn btn-outline btn-sm" data-exp-edit-acc="${esc(a.id)}">✏ Edit</button><button class="btn btn-danger btn-sm" data-exp-del-acc="${esc(a.id)}">Hapus</button></div></td>` : ''}
-          </tr>`).join('')
-      : `<tr><td colspan="${isAdmin ? 8 : 7}" class="center text-muted">Belum ada akun belanja terdaftar.</td></tr>`;
+    const rekapIntegrated = buildIntegratedRekapTableHtml(d, accountsFiltered, isAdmin, mState.accountSearch);
 
     const activeAccDana = ea?.jenisDana || f.jenisDana;
     const kelompokOpts = activeAccDana === 'BLUD'
@@ -672,9 +769,9 @@
       <div class="mod-layout">
         <aside class="mod-sidebar no-print">
           <div class="mod-sidebar-title">Menu SPJ Pengeluaran</div>
-          <button class="mod-side-btn ${mState.activeTab === 'input' ? 'active' : ''}" data-exp-tab="input">✍️ 1. Transaksi BKU &amp; SPJ</button>
-          <button class="mod-side-btn ${mState.activeTab === 'accounts' ? 'active' : ''}" data-exp-tab="accounts">➕ 2. Akun Belanja &amp; Pagu</button>
-          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-exp-tab="print">🖨️ 3. Pratinjau &amp; Cetak F4</button>
+          <button class="mod-side-btn ${mState.activeTab === 'accounts' ? 'active' : ''}" data-exp-tab="accounts">📊 1. Pagu &amp; Rekap 12 Bulan</button>
+          <button class="mod-side-btn ${mState.activeTab === 'input' ? 'active' : ''}" data-exp-tab="input">✍️ 2. Transaksi BKU &amp; SPJ</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-exp-tab="print">🖨️ 3. Cetak Laporan F4</button>
         </aside>
 
         <div class="mod-content">
@@ -738,12 +835,12 @@
       ` : ''}
 
       ${mState.activeTab === 'accounts' ? `
-        <div class="card no-print">
+        ${(mState.showAccountForm || ea) && isAdmin ? `
+        <div class="card no-print" id="exp-acc-form-card">
           <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;">
-            <h3 style="margin:0;">${ea ? `Edit Akun Belanja (${esc(ea.id)})` : `Tambah Akun Belanja (${esc(f.jenisDana)})`}</h3>
-            ${ea ? `<button class="btn btn-outline btn-sm" id="exp-cancel-edit-acc">Batal Edit</button>` : ''}
+            <h3 style="margin:0;">${ea ? `✏ Edit Akun Belanja (${esc(ea.id)})` : `➕ Tambah Akun Belanja (${esc(f.jenisDana)})`}</h3>
+            <button class="btn btn-outline btn-sm" id="exp-cancel-edit-acc">${ea ? 'Batal Edit' : '✖ Tutup Form'}</button>
           </div>
-          ${!isAdmin ? `<div class="notice notice-warn">Mode Lihat Saja (VIEWER).</div>` : `
           <form id="exp-form-acc">
             <div class="form-grid">
               <div class="field"><label>Jenis Dana</label><select name="jenisDana"><option value="BLUD" ${activeAccDana === 'BLUD' ? 'selected' : ''}>BLUD</option><option value="NON_BLUD" ${activeAccDana === 'NON_BLUD' ? 'selected' : ''}>NON_BLUD</option></select></div>
@@ -754,16 +851,26 @@
               <div class="field"><label>Kode Rekening</label><input name="kodeRek" value="${esc(ea?.kodeRek || '')}" required placeholder="5.1.02.01.01.0024"></div>
             </div>
             <div class="field"><label>Uraian Akun Belanja</label><input name="uraian" value="${esc(ea?.uraian || '')}" required placeholder="Nama akun belanja..."></div>
-            <button type="submit" class="btn btn-primary">${ea ? '💾 Simpan Perubahan Akun' : '➕ Tambah Akun Belanja'}</button>
-          </form>`}
-        </div>
+            <button type="submit" class="btn btn-primary">${ea ? '💾 Simpan Perubahan Akun' : '➕ Simpan Akun Baru'}</button>
+          </form>
+        </div>` : ''}
+
         <div class="card no-print">
-          <h3>Daftar Akun Belanja (${accountsFiltered.length})</h3>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>ID</th><th>Kelompok</th><th>Kode Rek</th><th>Uraian</th><th class="num">Pagu</th><th class="num">Realisasi Bln Ini</th><th class="num">Sisa Pagu</th>${isAdmin ? '<th>Aksi</th>' : ''}</tr></thead>
-              <tbody>${accRows}</tbody>
-            </table>
+          <div class="inline-actions" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;">📊 Pagu &amp; Rekap Realisasi 12 Bulan (${f.jenisDana === 'BLUD' ? 'Dana BLUD' : 'Dana Non-BLUD'} TA ${esc(f.tahun)})</h3>
+              <div class="text-muted" style="font-size:12px;margin-top:2px;">
+                Menampilkan <b>${rekapIntegrated.count}</b> akun • Total Pagu: <b>${fmtRp(rekapIntegrated.tPagu)}</b> • Realisasi: <b>${fmtRp(rekapIntegrated.tReal)}</b> (${rekapIntegrated.pct}%) • Sisa: <b>${fmtRp(rekapIntegrated.tSisa)}</b>
+              </div>
+            </div>
+            <div class="inline-actions" style="gap:8px;flex-wrap:wrap;">
+              <input id="exp-acc-search" type="search" value="${esc(mState.accountSearch)}" placeholder="🔍 Cari kode atau uraian..." style="min-width:210px;padding:7px 11px;border:1px solid var(--border);border-radius:8px;font-size:13px;">
+              ${isAdmin ? `<button class="btn btn-primary btn-sm" id="exp-btn-toggle-acc-form">${mState.showAccountForm && !ea ? '✖ Tutup Form' : '➕ Tambah Akun'}</button>` : ''}
+              <button class="btn btn-outline btn-sm" id="exp-btn-goto-print-rekap">🖨 Cetak Rekap F4</button>
+            </div>
+          </div>
+          <div class="table-wrap" id="exp-rekap-table-wrap">
+            ${rekapIntegrated.html}
           </div>
         </div>
       ` : ''}
@@ -872,19 +979,74 @@
 
     container.querySelector('#exp-cancel-edit-acc')?.addEventListener('click', () => {
       mState.editingAccount = null;
+      mState.showAccountForm = false;
       renderUI(container);
     });
 
-    container.querySelectorAll('[data-exp-edit-acc]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const found = mState.data.accounts.find((a) => a.id === btn.dataset.expEditAcc);
-        if (found) {
-          mState.editingAccount = found;
-          mState.activeTab = 'accounts';
-          renderUI(container);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
+    container.querySelector('#exp-btn-toggle-acc-form')?.addEventListener('click', () => {
+      if (mState.editingAccount) {
+        mState.editingAccount = null;
+        mState.showAccountForm = true;
+      } else {
+        mState.showAccountForm = !mState.showAccountForm;
+      }
+      renderUI(container);
+      if (mState.showAccountForm) {
+        container.querySelector('#exp-acc-form-card')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
+    container.querySelector('#exp-btn-goto-print-rekap')?.addEventListener('click', () => {
+      mState.activeTab = 'print';
+      mState.docType = 'REKAP_BULANAN';
+      renderUI(container);
+    });
+
+    const bindAccountRowActions = (root) => {
+      root.querySelectorAll('[data-exp-edit-acc]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const found = mState.data.accounts.find((a) => a.id === btn.dataset.expEditAcc);
+          if (found) {
+            mState.editingAccount = found;
+            mState.showAccountForm = true;
+            mState.activeTab = 'accounts';
+            renderUI(container);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        });
       });
+
+      root.querySelectorAll('[data-exp-del-acc]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          if (!confirm(`Hapus akun ${btn.dataset.expDelAcc}?`)) return;
+          try {
+            const res = await window.SPJ_API.del(`/api/apps/PENGELUARAN/accounts/${encodeURIComponent(btn.dataset.expDelAcc)}?bulan=${mState.data.filter.bulan}`);
+            if (mState.editingAccount?.id === btn.dataset.expDelAcc) {
+              mState.editingAccount = null;
+              mState.showAccountForm = false;
+            }
+            mState.data = res.dashboard;
+            mState.toast(res.message || 'Akun dihapus.', 'success');
+            renderUI(container);
+          } catch (err) {
+            mState.toast(err.message, 'error');
+          }
+        });
+      });
+    };
+    bindAccountRowActions(container);
+
+    container.querySelector('#exp-acc-search')?.addEventListener('input', (e) => {
+      mState.accountSearch = e.target.value;
+      const d = mState.data;
+      const f = d.filter;
+      const accountsFiltered = d.accounts.filter((a) => a.jenisDana === f.jenisDana && (f.jenisDana !== 'NON_BLUD' || f.katNonBlud === 'SEMUA NON BLUD' || a.kelompokFilter === f.katNonBlud));
+      const wrap = container.querySelector('#exp-rekap-table-wrap');
+      if (wrap) {
+        const res = buildIntegratedRekapTableHtml(d, accountsFiltered, mState.isAdmin, mState.accountSearch);
+        wrap.innerHTML = res.html;
+        bindAccountRowActions(wrap);
+      }
     });
 
     container.querySelector('#exp-form-acc')?.addEventListener('submit', async (e) => {
@@ -899,27 +1061,13 @@
           res = await window.SPJ_API.post(`/api/apps/PENGELUARAN/accounts?bulan=${mState.data.filter.bulan}`, payload);
         }
         mState.editingAccount = null;
+        mState.showAccountForm = false;
         mState.data = res.dashboard;
         mState.toast(res.message || 'Akun tersimpan.', 'success');
         renderUI(container);
       } catch (err) {
         mState.toast(err.message, 'error');
       }
-    });
-
-    container.querySelectorAll('[data-exp-del-acc]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!confirm(`Hapus akun ${btn.dataset.expDelAcc}?`)) return;
-        try {
-          const res = await window.SPJ_API.del(`/api/apps/PENGELUARAN/accounts/${encodeURIComponent(btn.dataset.expDelAcc)}?bulan=${mState.data.filter.bulan}`);
-          if (mState.editingAccount?.id === btn.dataset.expDelAcc) mState.editingAccount = null;
-          mState.data = res.dashboard;
-          mState.toast(res.message || 'Akun dihapus.', 'success');
-          renderUI(container);
-        } catch (err) {
-          mState.toast(err.message, 'error');
-        }
-      });
     });
 
     const updatePreview = () => {
@@ -954,8 +1102,11 @@
     async mount(container, { toast }) {
       mState.toast = toast || (() => {});
       mState.data = null;
-      mState.activeTab = 'print'; // Langsung buka Dashboard Rekap Belanja 12 Bulan
+      mState.activeTab = 'accounts'; // Langsung buka Dashboard Pagu & Rekap 12 Bulan
       mState.docType = 'REKAP_BULANAN';
+      mState.editingAccount = null;
+      mState.showAccountForm = false;
+      mState.accountSearch = '';
       renderUI(container);
       try {
         await fetchData();
