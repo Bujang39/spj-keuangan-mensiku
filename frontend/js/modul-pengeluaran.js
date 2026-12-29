@@ -316,10 +316,22 @@
         <div style="text-align:center;font-weight:800;font-size:10pt;">${esc(m.pemda)}</div>
         <div style="text-align:center;font-weight:800;font-size:10pt;">LAPORAN PERTANGGUNGJAWABAN BENDAHARA PENGELUARAN</div>
         <div style="text-align:center;font-weight:800;font-size:9pt;margin-bottom:6px;">( SPJ BELANJA - FUNGSIONAL ${esc(labelSumber.toUpperCase())} )</div>
-        <table style="width:100%;font-size:7.6pt;margin-bottom:4px;border:none;">
-          <tr><td style="width:180px;border:none;"><b>UPTD / SKPD</b></td><td style="border:none;">: ${esc(m.puskesmas)}</td><td style="width:120px;border:none;"><b>TAHUN ANGGARAN</b></td><td style="border:none;">: ${esc(m.tahun)}</td></tr>
-          <tr><td style="border:none;"><b>Kuasa Pengguna Anggaran</b></td><td style="border:none;">: ${esc(m.kpa?.nama || '-')}</td><td style="border:none;"><b>BULAN</b></td><td style="border:none;">: ${esc(m.bulanKapital)}</td></tr>
-          <tr><td style="border:none;"><b>Bendahara Pengeluaran Pembantu</b></td><td style="border:none;">: ${esc(m.bendahara?.nama || '-')}</td><td style="border:none;"></td><td style="border:none;"></td></tr>
+        <table style="width:100%;border:none;border-collapse:collapse;margin:2px 0 5px;">
+          <tr>
+            <td style="border:none;padding:0;vertical-align:top;width:58%;">
+              <table class="meta-tight" style="margin:0;font-size:7.6pt;">
+                <tr><td class="meta-lbl">UPTD / SKPD</td><td class="meta-sep">:</td><td>${esc(m.puskesmas)}</td></tr>
+                <tr><td class="meta-lbl">Kuasa Pengguna Anggaran</td><td class="meta-sep">:</td><td>${esc(m.kpa?.nama || '-')}</td></tr>
+                <tr><td class="meta-lbl">Bendahara Pengeluaran Pembantu</td><td class="meta-sep">:</td><td>${esc(m.bendahara?.nama || '-')}</td></tr>
+              </table>
+            </td>
+            <td style="border:none;padding:0;vertical-align:top;">
+              <table class="meta-tight" style="margin:0;font-size:7.6pt;">
+                <tr><td class="meta-lbl">TAHUN ANGGARAN</td><td class="meta-sep">:</td><td>${esc(m.tahun)}</td></tr>
+                <tr><td class="meta-lbl">BULAN</td><td class="meta-sep">:</td><td>${esc(m.bulanKapital)}</td></tr>
+              </table>
+            </td>
+          </tr>
         </table>
         <table class="doc-table spj-full">
           <thead>
@@ -397,10 +409,10 @@
       return `
         <div style="text-align:center;font-weight:800;font-size:10.5pt;">${esc(m.pemda)}</div>
         <div style="text-align:center;font-weight:800;font-size:10.5pt;margin-bottom:8px;">BUKU KAS UMUM ${dana === 'BLUD' ? 'DANA BLUD' : esc(labelSumber.toUpperCase())}</div>
-        <table style="width:100%;font-size:8.2pt;margin-bottom:6px;border:none;">
-          <tr><td style="width:190px;border:none;">SKPD</td><td style="border:none;">: ${esc(m.puskesmas)} KABUPATEN SINTANG</td></tr>
-          <tr><td style="border:none;">Kuasa Pengguna Anggaran</td><td style="border:none;">: ${esc(m.kpa?.nama || '-')}</td></tr>
-          <tr><td style="border:none;">Bendahara Pengeluaran Pembantu</td><td style="border:none;">: ${esc(m.bendahara?.nama || '-')}</td></tr>
+        <table class="meta-tight" style="margin:2px 0 6px;font-size:8.2pt;">
+          <tr><td class="meta-lbl">SKPD</td><td class="meta-sep">:</td><td>${esc(m.puskesmas)} KABUPATEN SINTANG</td></tr>
+          <tr><td class="meta-lbl">Kuasa Pengguna Anggaran</td><td class="meta-sep">:</td><td>${esc(m.kpa?.nama || '-')}</td></tr>
+          <tr><td class="meta-lbl">Bendahara Pengeluaran Pembantu</td><td class="meta-sep">:</td><td>${esc(m.bendahara?.nama || '-')}</td></tr>
         </table>
         <table class="doc-table" style="font-size:7.6pt;">
           <thead>
@@ -656,15 +668,19 @@
           ${isAdmin ? `<td class="center" style="white-space:nowrap;"><div class="inline-actions" style="flex-wrap:nowrap;gap:4px;"><button class="btn btn-outline btn-sm" style="padding:3px 7px;font-size:11px;" data-exp-edit-acc="${esc(a.id)}">✏ Edit</button><button class="btn btn-danger btn-sm" style="padding:3px 7px;font-size:11px;" data-exp-del-acc="${esc(a.id)}">Hapus</button></div></td>` : ''}
         </tr>`;
       }).join('');
-      const cls = gName.toUpperCase().includes('MODAL') ? 'row-green' : 'row-yellow';
-      grpHtml.push(`<tr class="${cls}">
-        <td></td>
-        <td>${esc(gName)}</td>
-        <td class="num" style="white-space:nowrap;">${fmtAcc(gp)}</td>
-        ${gBul.map((v) => `<td class="num" style="white-space:nowrap;">${fmtAcc(v)}</td>`).join('')}
-        <td class="num" style="white-space:nowrap;">${fmtAcc(gReal)}</td>
-        <td class="num" style="white-space:nowrap;">${fmtAcc(gSisa)}</td>
-        ${isAdmin ? '<td></td>' : ''}
+      const isModal = gName.toUpperCase().includes('MODAL');
+      const grpBg = isModal
+        ? 'background:linear-gradient(135deg,#dcfce7,#bbf7d0)!important;color:#14532d!important;font-weight:700;'
+        : 'background:linear-gradient(135deg,#e0f2fe,#bae6fd)!important;color:#0c4a6e!important;font-weight:700;';
+      const grpPct = gp > 0 ? ((gReal / gp) * 100).toFixed(1) : '0.0';
+      grpHtml.push(`<tr class="rev-row-grp">
+        <td style="${grpBg}"></td>
+        <td style="${grpBg}">${esc(gName)} <span style="font-size:9.5px;opacity:0.85;">(${grpPct}%)</span></td>
+        <td class="num" style="white-space:nowrap;${grpBg}">${fmtAcc(gp)}</td>
+        ${gBul.map((v) => `<td class="num" style="white-space:nowrap;${grpBg}">${fmtAcc(v)}</td>`).join('')}
+        <td class="num" style="white-space:nowrap;${grpBg}">${fmtAcc(gReal)}</td>
+        <td class="num" style="white-space:nowrap;${grpBg}">${fmtAcc(gSisa)}</td>
+        ${isAdmin ? `<td style="${grpBg}"></td>` : ''}
       </tr>${child}`);
     });
 
@@ -674,34 +690,35 @@
       tPagu,
       tReal,
       tSisa,
+      tBulan,
       pct,
       html: `
-        <table class="doc-table rekap-12" style="font-size:11px;">
+        <table class="rev-rekap-table" style="font-size:11px;">
           <thead>
             <tr>
               <th rowspan="2" style="min-width:110px;">KODE<br>REKENING</th>
               <th rowspan="2" style="min-width:210px;">URAIAN</th>
-              <th rowspan="2" style="min-width:95px;">PAGU</th>
+              <th rowspan="2" style="min-width:95px;">PAGU (Rp)</th>
               <th colspan="12">BULAN REALISASI (${esc(d.meta.tahun)})</th>
               <th rowspan="2" style="min-width:95px;">JUMLAH<br>REALISASI</th>
               <th rowspan="2" style="min-width:95px;">SISA PAGU</th>
               ${isAdmin ? `<th rowspan="2" style="min-width:105px;">AKSI</th>` : ''}
             </tr>
-            <tr>${[1,2,3,4,5,6,7,8,9,10,11,12].map((n) => `<th style="min-width:74px;">${n}</th>`).join('')}</tr>
+            <tr>${[1,2,3,4,5,6,7,8,9,10,11,12].map((n) => `<th style="min-width:68px;">${n}</th>`).join('')}</tr>
           </thead>
           <tbody>
-            <tr class="row-red">
-              <td>1.02</td>
-              <td>URUSAN PEMERINTAHAN BIDANG KESEHATAN</td>
-              <td class="num" style="white-space:nowrap;">${fmtAcc(tPagu)}</td>
-              ${tBulan.map((v) => `<td class="num" style="white-space:nowrap;">${fmtAcc(v)}</td>`).join('')}
-              <td class="num" style="white-space:nowrap;">${fmtAcc(tReal)}</td>
-              <td class="num" style="white-space:nowrap;">${fmtAcc(tSisa)}</td>
-              ${isAdmin ? '<td></td>' : ''}
+            <tr class="rev-row-total" style="background:linear-gradient(135deg,#0f172a,#0f766e)!important;">
+              <td style="background:#0f172a!important;color:#fff!important;">1.02</td>
+              <td style="background:#0f172a!important;color:#fff!important;">URUSAN PEMERINTAHAN BIDANG KESEHATAN (${pct}%)</td>
+              <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#fef08a!important;">${fmtAcc(tPagu)}</td>
+              ${tBulan.map((v) => `<td class="num" style="white-space:nowrap;background:#0f172a!important;color:#e2e8f0!important;">${fmtAcc(v)}</td>`).join('')}
+              <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#5eead4!important;">${fmtAcc(tReal)}</td>
+              <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#fde68a!important;">${fmtAcc(tSisa)}</td>
+              ${isAdmin ? `<td style="background:#0f172a!important;"></td>` : ''}
             </tr>
-            ${grpHtml.join('') || `<tr><td colspan="${totalCols}" class="center">Tidak ada akun belanja yang cocok.</td></tr>`}
-            <tr class="row-subtotal">
-              <td colspan="2" class="center"><b>JUMLAH (${pct}%)</b></td>
+            ${grpHtml.join('') || `<tr><td colspan="${totalCols}" class="center" style="padding:18px;">Tidak ada akun belanja yang cocok.</td></tr>`}
+            <tr class="rev-row-total">
+              <td colspan="2" class="center"><b>TOTAL KESELURUHAN (${pct}%)</b></td>
               <td class="num" style="white-space:nowrap;"><b>${fmtAcc(tPagu)}</b></td>
               ${tBulan.map((v) => `<td class="num" style="white-space:nowrap;"><b>${fmtAcc(v)}</b></td>`).join('')}
               <td class="num" style="white-space:nowrap;"><b>${fmtAcc(tReal)}</b></td>
@@ -784,11 +801,27 @@
             </div>
           </div>
 
-          <div class="metrics-grid mt-18 no-print">
-            <div class="metric-card"><span>Penerimaan Bulan Ini</span><strong>${fmtRp(d.summary.penerimaan)}</strong></div>
-            <div class="metric-card"><span>Pengeluaran / SPJ Bulan Ini</span><strong>${fmtRp(d.summary.pengeluaran)}</strong></div>
-            <div class="metric-card"><span>Saldo Kas Bulan Ini</span><strong>${fmtRp(d.summary.saldo)}</strong></div>
-            <div class="metric-card"><span>Total Potongan Pajak</span><strong>${fmtRp(d.summary.pajak)}</strong></div>
+          <div class="rev-kpi-grid mt-18 no-print">
+            <div class="rev-kpi-card rev-kpi-teal">
+              <span>Total Pagu ${f.jenisDana === 'BLUD' ? 'BLUD' : 'Non-BLUD'}</span>
+              <strong>${fmtRp(rekapIntegrated.tPagu)}</strong>
+              <small>${rekapIntegrated.count} akun belanja aktif • TA ${esc(f.tahun)}</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-blue">
+              <span>Total Realisasi TA ${esc(f.tahun)}</span>
+              <strong>${fmtRp(rekapIntegrated.tReal)}</strong>
+              <small>Bulan ${esc(d.meta.namaBulan)}: ${fmtRp(d.summary.pengeluaran)}</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-purple">
+              <span>Serapan &amp; Sisa Pagu</span>
+              <strong>${rekapIntegrated.pct}%</strong>
+              <small>Sisa: ${fmtRp(rekapIntegrated.tSisa)}</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-amber">
+              <span>Saldo Kas &amp; Pajak Bln Ini</span>
+              <strong>${fmtRp(d.summary.saldo)}</strong>
+              <small>Masuk: ${fmtRp(d.summary.penerimaan)} • Pajak: ${fmtRp(d.summary.pajak)}</small>
+            </div>
           </div>
 
       ${mState.activeTab === 'input' ? `
@@ -854,6 +887,26 @@
             <button type="submit" class="btn btn-primary">${ea ? '💾 Simpan Perubahan Akun' : '➕ Simpan Akun Baru'}</button>
           </form>
         </div>` : ''}
+
+        <div class="card no-print" style="margin-bottom:16px;">
+          <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;">
+            <h3 style="margin:0;">📈 Grafik Realisasi Belanja Bulanan (${f.jenisDana === 'BLUD' ? 'Dana BLUD' : 'Dana Non-BLUD'} TA ${esc(f.tahun)})</h3>
+            <span class="pill pill-teal">Otomatis dari Transaksi BKU</span>
+          </div>
+          <div class="rev-month-chart">
+            ${(() => {
+              const shortM = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Ags','Sep','Okt','Nov','Des'];
+              const maxBar = Math.max(1, ...(rekapIntegrated.tBulan || [0]));
+              return (rekapIntegrated.tBulan || Array(12).fill(0)).map((v, i) => `
+                <div class="rev-month-col" title="${NAMA_BULAN[i]}: ${fmtRp(v)}">
+                  <div style="font-size:9px;color:#475569;font-weight:700;">${v > 0 ? (v >= 1000000 ? (v / 1000000).toFixed(1) + 'jt' : Math.round(v / 1000) + 'rb') : ''}</div>
+                  <div class="rev-month-bar" style="height:${v > 0 ? Math.max(8, Math.round((v / maxBar) * 86)) : 4}px;${v <= 0 ? 'opacity:0.25;' : ''}"></div>
+                  <div class="rev-month-lbl">${shortM[i]}</div>
+                </div>
+              `).join('');
+            })()}
+          </div>
+        </div>
 
         <div class="card no-print">
           <div class="inline-actions" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
