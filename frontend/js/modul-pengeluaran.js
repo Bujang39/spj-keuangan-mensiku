@@ -13,9 +13,9 @@
 
   let mState = {
     data: null,
-    activeTab: 'print', // Default: langsung tampil Pratinjau & Cetak F4 di dashboard
+    activeTab: 'print', // Default: langsung tampil Dashboard Rekap Belanja & Realisasi 12 Bulan
     isAdmin: false,
-    docType: 'PENGANTAR',
+    docType: 'REKAP_BULANAN',
     editingAccount: null,
     toast: () => {},
   };
@@ -954,7 +954,8 @@
     async mount(container, { toast }) {
       mState.toast = toast || (() => {});
       mState.data = null;
-      mState.activeTab = 'print'; // Langsung buka Pratinjau & Cetak F4 di dashboard
+      mState.activeTab = 'print'; // Langsung buka Dashboard Rekap Belanja 12 Bulan
+      mState.docType = 'REKAP_BULANAN';
       renderUI(container);
       try {
         await fetchData();
