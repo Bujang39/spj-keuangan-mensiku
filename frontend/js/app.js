@@ -455,17 +455,96 @@
       </section>
     `;
 
-    const cards = APPS.map((app) => `
-      <article class="app-card app-card-${esc(app.code)}">
-        <div class="app-card-head">
-          <span class="app-badge">${esc(app.badge)}</span>
-          <span class="app-lock">🔒 Wajib Login</span>
-        </div>
-        <h2>${esc(app.title)}</h2>
-        <p>${esc(app.desc)}</p>
-        <button class="btn btn-mod-${esc(app.code)}" data-open-login="${esc(app.code)}">Masuk ${esc(app.badge)}</button>
-      </article>
-    `).join('');
+    const makeDonutCard = ({ title, subtitle, pct, color, borderTop, centerTop, centerLabel, rows }) => {
+      const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+      const r = 52;
+      const circ = 2 * Math.PI * r;
+      const offset = circ - (clamped / 100) * circ;
+      return `
+        <article class="donut-card" style="border-top:4px solid ${borderTop};">
+          <div class="donut-title">${esc(title)}</div>
+          <div class="donut-sub">${esc(subtitle)}</div>
+          <div class="donut-svg-wrap">
+            <svg class="donut-svg" viewBox="0 0 120 120">
+              <circle cx="60" cy="60" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="11" />
+              <circle cx="60" cy="60" r="${r}" fill="none" stroke="${color}" stroke-width="11"
+                stroke-linecap="round"
+                stroke-dasharray="${circ.toFixed(2)}"
+                stroke-dashoffset="${offset.toFixed(2)}" />
+            </svg>
+            <div class="donut-center">
+              <strong>${esc(centerTop)}</strong>
+              <span>${esc(centerLabel)}</span>
+            </div>
+          </div>
+          <div class="donut-stats">
+            ${rows.map(([k, v]) => `<div class="donut-stat-row"><span>${esc(k)}</span><strong>${esc(v)}</strong></div>`).join('')}
+          </div>
+        </article>
+      `;
+    };
+
+    const bjPct = exp.pagu > 0 ? Math.min(100, Math.round((bj.bruto / exp.pagu) * 1000) / 10) : (bj.bruto > 0 ? 100 : 0);
+    const donutHtml = `
+      <section class="donut-grid">
+        ${makeDonutCard({
+          title: 'A • SPJ Bendahara Pengeluaran',
+          subtitle: `Pagu vs Realisasi (${labelFilter})`,
+          pct: exp.persen,
+          color: '#0d9488',
+          borderTop: '#0d9488',
+          centerTop: `${exp.persen}%`,
+          centerLabel: 'Realisasi',
+          rows: [
+            ['Anggaran / Pagu', formatRupiah(exp.pagu)],
+            ['Realisasi', formatRupiah(exp.realisasi)],
+            ['Sisa Pagu', formatRupiah(exp.sisa)],
+          ],
+        })}
+        ${makeDonutCard({
+          title: 'B • SPJ Bendahara Penerimaan',
+          subtitle: 'Target vs Capaian Pendapatan',
+          pct: rev.persen,
+          color: '#2563eb',
+          borderTop: '#2563eb',
+          centerTop: `${rev.persen}%`,
+          centerLabel: 'Capaian',
+          rows: [
+            ['Target Anggaran', formatRupiah(rev.target)],
+            ['Realisasi', formatRupiah(rev.realisasi)],
+            ['Setor STS', formatRupiah(rev.setorSts)],
+          ],
+        })}
+        ${makeDonutCard({
+          title: 'C • Belanja Barang & Jasa',
+          subtitle: `${bj.jumlahSpj} Dokumen SPJ (${labelFilter})`,
+          pct: bjPct,
+          color: '#d97706',
+          borderTop: '#d97706',
+          centerTop: `${bjPct}%`,
+          centerLabel: 'Serapan',
+          rows: [
+            ['Total Bruto', formatRupiah(bj.bruto)],
+            ['Potongan Pajak', formatRupiah(bj.pajak)],
+            ['Total Netto', formatRupiah(bj.netto)],
+          ],
+        })}
+        ${makeDonutCard({
+          title: 'D • SPP, SPM & SKPB BLUD',
+          subtitle: `${spp.jumlahSpp} Dokumen Diajukan`,
+          pct: spp.persen,
+          color: '#7c3aed',
+          borderTop: '#7c3aed',
+          centerTop: `${spp.persen}%`,
+          centerLabel: 'Realisasi',
+          rows: [
+            ['Pagu BLUD', formatRupiah(spp.pagu)],
+            ['Dana SPD', formatRupiah(spp.spd)],
+            ['Realisasi SPP', formatRupiah(spp.realisasi)],
+          ],
+        })}
+      </section>
+    `;
 
     const portalSidebar = `
       <aside class="mod-sidebar no-print">
@@ -489,7 +568,7 @@
             ${heroHtml}
             ${kpiHtml}
             ${chartHtml}
-            <section class="grid-apps">${cards}</section>
+            ${donutHtml}
             <p class="footer-note">Powered by <a href="https://byohtm.net" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:700;text-decoration:none;">BYOH TM</a> • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
           </div>
         </div>
