@@ -75,6 +75,9 @@
     isAdmin: false,
     selectedSpjId: null,
     selectedYear: null,
+    filterDana: 'SEMUA', // SEMUA | BLUD | BOK
+    filterBulanDari: 1,
+    filterBulanSampai: 12,
     docType: 'KWITANSI_SWAKELOLA', // KWITANSI_PENYEDIA | KWITANSI_SWAKELOLA | BAP | BAST | REKAP
     draftItems: [{ namaBarang: '', merk: '-', volume: 1, satuan: 'Paket', hargaSatuan: 0 }],
     toast: () => {},
@@ -136,7 +139,7 @@
     return res;
   }
 
-  function computeDashboard(d) {
+  function getAvailableYears(d) {
     const yearsSet = new Set();
     if (d.meta?.tahun) yearsSet.add(String(d.meta.tahun));
     (d.transaksiList || []).forEach((t) => {
@@ -149,16 +152,34 @@
       : (availableYears.includes(String(d.meta?.tahun)) && (d.transaksiList || []).some((t) => String(t.tglKwitansi || '').startsWith(String(d.meta?.tahun)))
         ? String(d.meta.tahun)
         : availableYears[availableYears.length - 1] || String(new Date().getFullYear()));
+    return { availableYears, activeYear };
+  }
+
+  function getFilteredTransactions(d) {
+    const { activeYear } = getAvailableYears(d);
+    const bDari = Math.min(mState.filterBulanDari, mState.filterBulanSampai);
+    const bSampai = Math.max(mState.filterBulanDari, mState.filterBulanSampai);
+    return (d.transaksiList || []).filter((t) => {
+      if (mState.filterDana !== 'SEMUA' && String(t.sumberDana || '').toUpperCase() !== mState.filterDana) return false;
+      const yr = String(t.tglKwitansi || '').slice(0, 4) || String(t.tahun || '');
+      if (yr !== activeYear) return false;
+      const mo = parseInt(String(t.tglKwitansi || '').slice(5, 7), 10);
+      if (mo >= 1 && mo <= 12 && (mo < bDari || mo > bSampai)) return false;
+      return true;
+    });
+  }
+
+  function computeDashboard(d) {
+    const { availableYears, activeYear } = getAvailableYears(d);
+    const filteredList = getFilteredTransactions(d);
 
     const paguMap = d.paguMap || {};
     const tBulan = Array(12).fill(0);
     const rows = CAT_TABS.map((c) => {
       const perM = Array(12).fill(0);
       let count = 0;
-      (d.transaksiList || []).forEach((t) => {
+      filteredList.forEach((t) => {
         if (classifySpj(t) !== c.tab) return;
-        const yr = String(t.tglKwitansi || '').slice(0, 4) || String(t.tahun || '');
-        if (yr !== activeYear) return;
         const mo = parseInt(String(t.tglKwitansi || '').slice(5, 7), 10);
         if (mo >= 1 && mo <= 12) {
           perM[mo - 1] += Number(t.totalBruto) || 0;
@@ -173,9 +194,11 @@
 
     const tPagu = rows.reduce((s, r) => s + r.pagu, 0);
     const tReal = rows.reduce((s, r) => s + r.totalReal, 0);
+    const tPajak = filteredList.reduce((s, t) => s + (Number(t.ppn) || 0) + (Number(t.phr) || 0) + (Number(t.pph22) || 0), 0);
+    const tNetto = filteredList.reduce((s, t) => s + (Number(t.netto) || 0), 0);
     const tSisa = tPagu - tReal;
     const tPct = tPagu > 0 ? (tReal / tPagu) * 100 : 0;
-    return { availableYears, activeYear, rows, tBulan, tPagu, tReal, tSisa, tPct };
+    return { availableYears, activeYear, filteredList, rows, tBulan, tPagu, tReal, tPajak, tNetto, tSisa, tPct };
   }
 
   function renderKopHtml(m) {
@@ -206,7 +229,11 @@
     const a = m.assets || {};
 
     if (mState.docType === 'REKAP') {
-      const rows = d.transaksiList.map((t, i) => `
+      const db = computeDashboard(d);
+      const bDari = Math.min(mState.filterBulanDari, mState.filterBulanSampai);
+      const bSampai = Math.max(mState.filterBulanDari, mState.filterBulanSampai);
+      const danaLabel = mState.filterDana === 'SEMUA' ? 'Semua Sumber Dana (BLUD & BOK)' : `Dana ${mState.filterDana}`;
+      const rows = db.filteredList.map((t, i) => `
         <tr>
           <td class="center">${i + 1}</td>
           <td style="white-space:nowrap;">${esc(fmtTglIndo(t.tglKwitansi))}</td>
@@ -220,12 +247,13 @@
         </tr>`).join('');
       return `
         ${renderKopHtml(m)}
-        <div style="text-align:center;font-weight:800;font-size:10.5pt;margin-bottom:8px;">REKAPITULASI SPJ BELANJA BARANG, JASA &amp; MODAL — TA ${esc(m.tahun)}</div>
+        <div style="text-align:center;font-weight:800;font-size:10.5pt;">REKAPITULASI SPJ BELANJA BARANG, JASA &amp; MODAL — TA ${esc(db.activeYear)}</div>
+        <div style="text-align:center;font-size:8.4pt;margin-bottom:8px;">${esc(danaLabel)} • Periode: ${BULAN_INDO[bDari - 1]} s.d. ${BULAN_INDO[bSampai - 1]} ${esc(db.activeYear)}</div>
         <table class="doc-table" style="font-size:7.6pt;">
           <thead><tr><th>No</th><th>Tanggal</th><th>Dana</th><th>Kategori</th><th>Uraian</th><th>Penyedia</th><th>Bruto</th><th>Pajak</th><th>Netto</th></tr></thead>
           <tbody>
-            ${rows || '<tr><td colspan="9" class="center">Belum ada transaksi SPJ.</td></tr>'}
-            <tr class="row-subtotal"><td colspan="6" class="center"><b>TOTAL</b></td><td class="num"><b>${fmtNum(d.summary.totalBruto)}</b></td><td class="num"><b>${fmtNum(d.summary.totalPajak)}</b></td><td class="num"><b>${fmtNum(d.summary.totalNetto)}</b></td></tr>
+            ${rows || '<tr><td colspan="9" class="center">Belum ada transaksi SPJ pada filter ini.</td></tr>'}
+            <tr class="row-subtotal"><td colspan="6" class="center"><b>TOTAL</b></td><td class="num"><b>${fmtNum(db.tReal)}</b></td><td class="num"><b>${fmtNum(db.tPajak)}</b></td><td class="num"><b>${fmtNum(db.tNetto)}</b></td></tr>
           </tbody>
         </table>
         <div class="ttd-grid" style="margin-top:20px;">
@@ -445,7 +473,7 @@
         <td><button type="button" class="btn btn-danger btn-sm" data-remove-item="${idx}">×</button></td>
       </tr>`).join('');
 
-    const list = d.transaksiList.filter((t) => classifySpj(t) === catCfg.tab);
+    const list = getFilteredTransactions(d).filter((t) => classifySpj(t) === catCfg.tab);
     const spjRows = list.map((t) => `
       <tr>
         <td><strong>#${t.idSpj}</strong><br><span class="text-muted">${esc(fmtTglIndo(t.tglKwitansi))}</span></td>
@@ -551,25 +579,50 @@
         </aside>
 
         <div class="mod-content">
-          <div class="rev-kpi-grid mt-18 no-print">
+          <div class="card no-print" style="margin-bottom:14px;">
+            <div class="form-grid" style="align-items:end;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));">
+              <div class="field" style="margin:0;">
+                <label>Sumber Dana</label>
+                <select id="bj-filter-dana">
+                  <option value="SEMUA" ${mState.filterDana === 'SEMUA' ? 'selected' : ''}>Semua Dana (BLUD &amp; BOK)</option>
+                  <option value="BLUD" ${mState.filterDana === 'BLUD' ? 'selected' : ''}>BLUD</option>
+                  <option value="BOK" ${mState.filterDana === 'BOK' ? 'selected' : ''}>BOK</option>
+                </select>
+              </div>
+              <div class="field" style="margin:0;">
+                <label>Tahun Anggaran</label>
+                <select id="bj-dash-year">${yearOpts}</select>
+              </div>
+              <div class="field" style="margin:0;">
+                <label>Dari Bulan</label>
+                <select id="bj-filter-dari">${BULAN_INDO.map((nm, i) => `<option value="${i + 1}" ${mState.filterBulanDari === i + 1 ? 'selected' : ''}>${i + 1} - ${nm}</option>`).join('')}</select>
+              </div>
+              <div class="field" style="margin:0;">
+                <label>Sampai Bulan</label>
+                <select id="bj-filter-sampai">${BULAN_INDO.map((nm, i) => `<option value="${i + 1}" ${mState.filterBulanSampai === i + 1 ? 'selected' : ''}>${i + 1} - ${nm}</option>`).join('')}</select>
+              </div>
+            </div>
+          </div>
+
+          <div class="rev-kpi-grid no-print">
             <div class="rev-kpi-card rev-kpi-teal">
               <span>Total Transaksi SPJ</span>
-              <strong>${d.summary.jumlahSpj} SPJ</strong>
-              <small>Semua kategori terintegrasi</small>
+              <strong>${db.filteredList.length} SPJ</strong>
+              <small>${mState.filterDana === 'SEMUA' ? 'BLUD & BOK' : 'Dana ' + mState.filterDana} • TA ${esc(db.activeYear)}</small>
             </div>
             <div class="rev-kpi-card rev-kpi-blue">
               <span>Total Bruto</span>
-              <strong>${fmtRp(d.summary.totalBruto)}</strong>
-              <small>Realisasi TA ${esc(db.activeYear)}: ${fmtRp(db.tReal)}</small>
+              <strong>${fmtRp(db.tReal)}</strong>
+              <small>Periode ${BULAN_SHORT[Math.min(mState.filterBulanDari, mState.filterBulanSampai) - 1]}–${BULAN_SHORT[Math.max(mState.filterBulanDari, mState.filterBulanSampai) - 1]} ${esc(db.activeYear)}</small>
             </div>
             <div class="rev-kpi-card rev-kpi-purple">
               <span>Total Pajak Dipotong</span>
-              <strong>${fmtRp(d.summary.totalPajak)}</strong>
+              <strong>${fmtRp(db.tPajak)}</strong>
               <small>PPN / PHR / PPh 22 otomatis</small>
             </div>
             <div class="rev-kpi-card rev-kpi-amber">
               <span>Total Netto Dibayar</span>
-              <strong>${fmtRp(d.summary.totalNetto)}</strong>
+              <strong>${fmtRp(db.tNetto)}</strong>
               <small>Sisa Pagu: ${fmtRp(db.tSisa)}</small>
             </div>
           </div>
@@ -577,11 +630,8 @@
           ${mState.activeTab === 'dashboard' ? `
             <div class="card no-print" style="margin-bottom:16px;">
               <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
-                <h3 style="margin:0;">📈 Grafik Realisasi Belanja Barang, Jasa &amp; Modal (TA ${esc(db.activeYear)})</h3>
-                <div class="inline-actions" style="gap:8px;">
-                  <select id="bj-dash-year" style="padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-weight:700;font-size:12.5px;">${yearOpts}</select>
-                  <span class="pill pill-teal">Otomatis dari Input Kwitansi</span>
-                </div>
+                <h3 style="margin:0;">📈 Grafik Realisasi Belanja Barang, Jasa &amp; Modal (${mState.filterDana === 'SEMUA' ? 'Semua Dana' : 'Dana ' + mState.filterDana} • TA ${esc(db.activeYear)})</h3>
+                <span class="pill pill-teal">Otomatis dari Input Kwitansi</span>
               </div>
               <div class="rev-month-chart">
                 ${db.tBulan.map((v, i) => `
@@ -707,8 +757,20 @@
       b.addEventListener('click', () => { mState.activeTab = b.dataset.bjTab; renderUI(container); });
     });
 
+    container.querySelector('#bj-filter-dana')?.addEventListener('change', (e) => {
+      mState.filterDana = e.target.value;
+      renderUI(container);
+    });
     container.querySelector('#bj-dash-year')?.addEventListener('change', (e) => {
       mState.selectedYear = e.target.value;
+      renderUI(container);
+    });
+    container.querySelector('#bj-filter-dari')?.addEventListener('change', (e) => {
+      mState.filterBulanDari = Number(e.target.value) || 1;
+      renderUI(container);
+    });
+    container.querySelector('#bj-filter-sampai')?.addEventListener('change', (e) => {
+      mState.filterBulanSampai = Number(e.target.value) || 12;
       renderUI(container);
     });
     container.querySelector('#bj-btn-goto-barjas')?.addEventListener('click', () => {
@@ -843,6 +905,9 @@
       mState.data = null;
       mState.activeTab = 'dashboard';
       mState.selectedYear = null;
+      mState.filterDana = 'SEMUA';
+      mState.filterBulanDari = 1;
+      mState.filterBulanSampai = 12;
       renderUI(container);
       try {
         await fetchData();
