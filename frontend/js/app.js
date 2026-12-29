@@ -37,6 +37,8 @@
     { key: 'TTD_KAPUS', label: 'Tanda Tangan Kepala Puskesmas' },
     { key: 'TTD_BENDAHARA_PENGELUARAN', label: 'TTD Bendahara Pengeluaran' },
     { key: 'TTD_BENDAHARA_PENERIMAAN', label: 'TTD Bendahara Penerimaan' },
+    { key: 'TTD_PPTK', label: 'TTD PPTK / Pejabat Penatausahaan Keuangan' },
+    { key: 'TTD_PENGURUS_BARANG', label: 'TTD Pengurus Barang' },
   ];
 
   const state = {

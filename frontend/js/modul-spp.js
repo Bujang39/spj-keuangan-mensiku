@@ -111,13 +111,14 @@
     const m = d.meta;
     const pptk = d.pejabatMap?.PPTK || m.pptk || { nama: '-', pangkat: '-', nip: '-' };
     const bend = d.pejabatMap?.BENDAHARA_PENGELUARAN || m.bendahara || { nama: '-', pangkat: '-', nip: '-' };
+    const ttdPptk = m.assets?.ttdPptk ? `<img src="${esc(m.assets.ttdPptk)}" class="ttd-overlay-img" alt="TTD PPTK">` : '';
     const ttdBend = m.assets?.ttdBendahara ? `<img src="${esc(m.assets.ttdBendahara)}" class="ttd-overlay-img" alt="TTD">` : '';
     return `
       <div class="ttd-grid" style="margin-top:22px;">
         <div class="ttd-col">
           <div>Mengetahui :</div>
           <div>Pejabat Pelaksana Teknis Kegiatan</div>
-          <div class="ttd-sign-space"></div>
+          <div class="ttd-sign-space">${ttdPptk}</div>
           <div><b><u>${esc(pptk.nama || '-')}</u></b></div>
           <div>${esc(pptk.pangkat || '')}</div>
           <div>NIP. ${esc(pptk.nip || '-')}</div>

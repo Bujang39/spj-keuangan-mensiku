@@ -23,7 +23,7 @@ async function buildSppDashboard(db) {
   const [instRes, pejRes, assetsRes, paguRes, spdRes, hdrRes, detRes, pinjRes] = await Promise.all([
     db.prepare('SELECT key, value FROM master_instansi').all(),
     db.prepare('SELECT role_key, jabatan, nama, pangkat, nip FROM master_pejabat').all(),
-    db.prepare("SELECT asset_key, data_url FROM app_assets WHERE asset_key IN ('LOGO_PEMKAB','LOGO_PUSKESMAS','CAP_KAPUS','TTD_KAPUS','TTD_BENDAHARA_PENGELUARAN')").all(),
+    db.prepare("SELECT asset_key, data_url FROM app_assets WHERE asset_key IN ('LOGO_PEMKAB','LOGO_PUSKESMAS','CAP_KAPUS','TTD_KAPUS','TTD_BENDAHARA_PENGELUARAN','TTD_PPTK','TTD_PENGURUS_BARANG')").all(),
     db.prepare('SELECT * FROM spp_rekening_pagu ORDER BY sort_order ASC, id ASC').all(),
     db.prepare('SELECT * FROM spp_spd ORDER BY tgl_spd ASC, id ASC').all(),
     db.prepare('SELECT * FROM spp_header ORDER BY tgl_spp DESC, id_spp DESC').all(),
@@ -137,6 +137,8 @@ async function buildSppDashboard(db) {
         capKapus: assetsRaw.CAP_KAPUS || '',
         ttdKapus: assetsRaw.TTD_KAPUS || '',
         ttdBendahara: assetsRaw.TTD_BENDAHARA_PENGELUARAN || '',
+        ttdPptk: assetsRaw.TTD_PPTK || '',
+        ttdPengurusBarang: assetsRaw.TTD_PENGURUS_BARANG || '',
       },
     },
     summary: { totalPagu, totalSpd, totalBelanja, jumlahSpp: trxHeaders.length, totalPinjamAktif },
