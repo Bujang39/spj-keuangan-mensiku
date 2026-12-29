@@ -105,7 +105,7 @@
           ${renderLogoHtml(logos.LOGO_PUSKESMAS, 'PKM')}
           <div class="brand-text">
             <h1>Portal SPJ Keuangan Terpadu</h1>
-            <p>${esc(namaUnit)} • ${esc(pemda)} • TA ${esc(inst.TAHUN_ANGGARAN || '2026')}</p>
+            <p>${esc(namaUnit)} • ${esc(pemda)} • TA ${esc(inst.TAHUN_ANGGARAN || '2026')} • <a href="https://byohtm.net" target="_blank" rel="noopener noreferrer" style="color:#5eead4;font-weight:800;text-decoration:none;border-bottom:1px dotted rgba(94,234,212,0.7);">BYOH TM ↗</a></p>
           </div>
         </div>
         <div class="topbar-actions">${actionsHtml}</div>

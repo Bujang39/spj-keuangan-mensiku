@@ -16,9 +16,10 @@
 
   let mState = {
     data: null,
-    activeTab: 'print', // Default: langsung tampil Pratinjau & Cetak F4
+    activeTab: 'dashboard', // Default: Dashboard & Rekap 12 Bln berwarna
     isAdmin: false,
     selectedSppId: null,
+    selectedYear: null,
     docType: 'PENGANTAR', // PENGANTAR | RINGKASAN | RINCIAN | SPM | SKPB | PERNYATAAN
     draftItems: [{ uraian: '', nominal: 0, ppn: 0, pph21: 0, pph22: 0, pph42: 0, bpjs1: 0 }],
     toast: () => {},
@@ -498,6 +499,89 @@
     `;
   }
 
+  // Hitung rekap kategori belanja 12 bulan otomatis dari paguList + trxHeaders
+  function computeSppRekap12(d) {
+    const yearsSet = new Set();
+    if (d.meta?.tahun) yearsSet.add(String(d.meta.tahun));
+    (d.trxHeaders || []).forEach((h) => {
+      const yr = String(h.tglSpp || '').slice(0, 4);
+      if (/^\d{4}$/.test(yr)) yearsSet.add(yr);
+    });
+    const availableYears = Array.from(yearsSet).sort();
+    const activeYear = mState.selectedYear && availableYears.includes(mState.selectedYear)
+      ? mState.selectedYear
+      : (availableYears.includes(String(d.meta?.tahun)) && (d.trxHeaders || []).some((h) => String(h.tglSpp || '').startsWith(String(d.meta?.tahun)))
+        ? String(d.meta.tahun)
+        : availableYears[availableYears.length - 1] || String(new Date().getFullYear()));
+
+    // Pastikan 5 kategori standar selalu tampil rapi + semua kategori lain dari paguList
+    const DEFAULT_CATS = [
+      { kodeRek: '5.1.01', kategori: 'Belanja Pegawai BLUD', pagu: 0 },
+      { kodeRek: '5.1.02', kategori: 'Belanja Barang dan Jasa BLUD', pagu: 0 },
+      { kodeRek: '5.2.02', kategori: 'Belanja Modal Peralatan dan Mesin', pagu: 0 },
+      { kodeRek: '5.2.03', kategori: 'Belanja Modal Gedung dan Bangunan', pagu: 0 },
+      { kodeRek: '5.2.04', kategori: 'Belanja Modal Jalan, Jaringan dan Irigasi', pagu: 0 },
+    ];
+
+    const norm = (s) => String(s || '').trim().toLowerCase();
+    const classifyCat = (kat, rek) => {
+      const k = norm(kat);
+      const r = String(rek || '');
+      if (k.includes('pegawai') || r.includes('.5.1.01')) return 'Belanja Pegawai BLUD';
+      if (k.includes('peralatan') || k.includes('mesin') || r.includes('.5.2.02')) return 'Belanja Modal Peralatan dan Mesin';
+      if (k.includes('gedung') || k.includes('bangunan') || r.includes('.5.2.03')) return 'Belanja Modal Gedung dan Bangunan';
+      if (k.includes('jalan') || k.includes('jaringan') || k.includes('irigasi') || r.includes('.5.2.04')) return 'Belanja Modal Jalan, Jaringan dan Irigasi';
+      if (k.includes('barang') || k.includes('jasa') || k.includes('operasional') || r.includes('.5.1.02')) return 'Belanja Barang dan Jasa BLUD';
+      return kat || 'Belanja Lainnya BLUD';
+    };
+
+    const rowMap = new Map();
+    DEFAULT_CATS.forEach((c) => {
+      rowMap.set(c.kategori, {
+        kodeRek: c.kodeRek,
+        kategori: c.kategori,
+        pagu: 0,
+        perM: Array(12).fill(0),
+        totalReal: 0,
+      });
+    });
+
+    (d.paguList || []).forEach((p) => {
+      const label = classifyCat(p.kategori, p.kodeRek);
+      if (!rowMap.has(label)) {
+        rowMap.set(label, { kodeRek: p.kodeRek || '-', kategori: label, pagu: 0, perM: Array(12).fill(0), totalReal: 0 });
+      }
+      const row = rowMap.get(label);
+      row.pagu += Number(p.pagu) || 0;
+      if (p.kodeRek && row.kodeRek.length <= 6) row.kodeRek = p.kodeRek;
+    });
+
+    const tBulan = Array(12).fill(0);
+    (d.trxHeaders || []).forEach((h) => {
+      const tgl = String(h.tglSpp || '');
+      if (!tgl.startsWith(activeYear)) return;
+      const mo = parseInt(tgl.slice(5, 7), 10);
+      if (mo < 1 || mo > 12) return;
+      const amt = Number(h.totalBelanja) || 0;
+      const label = classifyCat(h.kategori, h.kodeRek);
+      if (!rowMap.has(label)) {
+        rowMap.set(label, { kodeRek: h.kodeRek || '-', kategori: label, pagu: 0, perM: Array(12).fill(0), totalReal: 0 });
+      }
+      const row = rowMap.get(label);
+      row.perM[mo - 1] += amt;
+      row.totalReal += amt;
+      tBulan[mo - 1] += amt;
+    });
+
+    const rows = Array.from(rowMap.values());
+    const tPagu = rows.reduce((s, r) => s + r.pagu, 0);
+    const tReal = rows.reduce((s, r) => s + r.totalReal, 0);
+    const tSisa = tPagu - tReal;
+    const pct = tPagu > 0 ? ((tReal / tPagu) * 100) : 0;
+
+    return { availableYears, activeYear, rows, tBulan, tPagu, tReal, tSisa, pct };
+  }
+
   function renderUI(container) {
     const d = mState.data;
     if (!d) {
@@ -505,6 +589,9 @@
       return;
     }
     const isAdmin = mState.isAdmin;
+    const rk = computeSppRekap12(d);
+    const maxBar = Math.max(1, ...rk.tBulan);
+    const shortM = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
     const paguOpts = d.paguList.map((p) => `<option value="${esc(p.kategori)}" data-rek="${esc(p.kodeRek)}">${esc(p.kategori)} (${esc(p.kodeRek)})</option>`).join('');
     const spdOpts = `<option value="">-- Pilih SPD (Opsional) --</option>` + d.spdList.map((s) => `<option value="${esc(s.nomorSpd)}" data-tgl="${esc(s.tglSpd)}">${esc(s.nomorSpd)} (Sisa: ${fmtRp(s.sisa)})</option>`).join('');
 
@@ -555,25 +642,147 @@
 
     const sppSelectOpts = d.trxHeaders.map((h) => `<option value="${esc(h.idSpp)}" ${mState.selectedSppId === h.idSpp ? 'selected' : ''}>${esc(h.nomorSpp)} — ${esc(h.kategori)}</option>`).join('');
     const isLandscape = mState.docType === 'SPM';
+    const totPctAll = d.summary.totalPagu > 0 ? ((d.summary.totalBelanja / d.summary.totalPagu) * 100).toFixed(1) : '0.0';
+
+    const catRowStyle = (kat) => {
+      const k = kat.toLowerCase();
+      if (k.includes('pegawai')) return 'background:linear-gradient(135deg,#e0f2fe,#bae6fd)!important;color:#0c4a6e!important;font-weight:700;';
+      if (k.includes('barang')) return 'background:linear-gradient(135deg,#fef9c3,#fef08a)!important;color:#713f12!important;font-weight:700;';
+      if (k.includes('peralatan')) return 'background:linear-gradient(135deg,#dcfce7,#bbf7d0)!important;color:#14532d!important;font-weight:700;';
+      if (k.includes('gedung')) return 'background:linear-gradient(135deg,#f3e8ff,#e9d5ff)!important;color:#581c87!important;font-weight:700;';
+      if (k.includes('jalan')) return 'background:linear-gradient(135deg,#ffedd5,#fed7aa)!important;color:#7c2d12!important;font-weight:700;';
+      return 'background:#f8fafc!important;color:#0f172a!important;font-weight:600;';
+    };
+
+    const rekapRowsHtml = rk.rows.map((r) => {
+      const p = r.pagu > 0 ? (r.totalReal / r.pagu) * 100 : 0;
+      const st = catRowStyle(r.kategori);
+      const badgeCls = p >= 80 ? 'high' : p >= 40 ? 'mid' : 'low';
+      const barCls = p >= 80 ? '' : p >= 40 ? 'warn' : 'low';
+      return `
+        <tr>
+          <td style="white-space:nowrap;font-size:10px;${st}">${esc(r.kodeRek)}</td>
+          <td style="min-width:210px;${st}">${esc(r.kategori)}</td>
+          <td class="num" style="white-space:nowrap;${st}">${fmtAcc(r.pagu)}</td>
+          ${r.perM.map((v) => `<td class="num" style="white-space:nowrap;${v > 0 ? 'font-weight:700;color:#0f766e;' : 'color:#94a3b8;'}">${v > 0 ? fmtAcc(v) : '-'}</td>`).join('')}
+          <td class="num" style="white-space:nowrap;font-weight:800;color:#0f766e;">${fmtAcc(r.totalReal)}</td>
+          <td class="num" style="white-space:nowrap;font-weight:700;color:#b45309;">${fmtAcc(r.pagu - r.totalReal)}</td>
+          <td style="white-space:nowrap;text-align:center;">
+            <div class="rev-bar-wrap"><div class="rev-bar-fill ${barCls}" style="width:${Math.min(100, p)}%"></div></div>
+            <span class="rev-pct-pill ${badgeCls}">${p.toFixed(1)}%</span>
+          </td>
+        </tr>`;
+    }).join('');
+
+    const yearOpts = rk.availableYears.map((y) => `<option value="${y}" ${y === rk.activeYear ? 'selected' : ''}>TA ${y}</option>`).join('');
 
     container.innerHTML = `
       <div class="mod-layout">
         <aside class="mod-sidebar no-print">
           <div class="mod-sidebar-title">Menu SPP / SPM / SKPB</div>
-          <button class="mod-side-btn ${mState.activeTab === 'spp' ? 'active' : ''}" data-d-tab="spp">📄 1. SPP / SPM / SKPB</button>
-          <button class="mod-side-btn ${mState.activeTab === 'spd' ? 'active' : ''}" data-d-tab="spd">💳 2. Manajemen SPD</button>
-          <button class="mod-side-btn ${mState.activeTab === 'pagu' ? 'active' : ''}" data-d-tab="pagu">📊 3. Pagu Menu BLUD</button>
-          <button class="mod-side-btn ${mState.activeTab === 'pinjam' ? 'active' : ''}" data-d-tab="pinjam">🔄 4. Pinjam Kas UP</button>
-          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-d-tab="print">🖨️ 5. Cetak Dokumen F4</button>
+          <button class="mod-side-btn ${mState.activeTab === 'dashboard' ? 'active' : ''}" data-d-tab="dashboard">📊 1. Dashboard &amp; Rekap 12 Bln</button>
+          <button class="mod-side-btn ${mState.activeTab === 'spp' ? 'active' : ''}" data-d-tab="spp">📄 2. SPP / SPM / SKPB</button>
+          <button class="mod-side-btn ${mState.activeTab === 'spd' ? 'active' : ''}" data-d-tab="spd">💳 3. Manajemen SPD</button>
+          <button class="mod-side-btn ${mState.activeTab === 'pagu' ? 'active' : ''}" data-d-tab="pagu">🏷️ 4. Pagu Menu BLUD</button>
+          <button class="mod-side-btn ${mState.activeTab === 'pinjam' ? 'active' : ''}" data-d-tab="pinjam">🔄 5. Pinjam Kas UP</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-d-tab="print">🖨️ 6. Cetak Dokumen F4</button>
         </aside>
 
         <div class="mod-content">
-          <div class="metrics-grid mt-18 no-print">
-            <div class="metric-card"><span>Total Pagu BLUD</span><strong>${fmtRp(d.summary.totalPagu)}</strong></div>
-            <div class="metric-card"><span>Total SPD Masuk</span><strong>${fmtRp(d.summary.totalSpd)}</strong></div>
-            <div class="metric-card"><span>Total Belanja SPP/SPM</span><strong>${fmtRp(d.summary.totalBelanja)}</strong></div>
-            <div class="metric-card"><span>Pinjaman Kas UP Aktif</span><strong>${fmtRp(d.summary.totalPinjamAktif)}</strong></div>
+          <div class="rev-kpi-grid mt-18 no-print">
+            <div class="rev-kpi-card rev-kpi-teal">
+              <span>Total Pagu BLUD</span>
+              <strong>${fmtRp(d.summary.totalPagu)}</strong>
+              <small>${d.paguList.length} rekening menu belanja</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-blue">
+              <span>Total SPD Masuk</span>
+              <strong>${fmtRp(d.summary.totalSpd)}</strong>
+              <small>Sisa SPD: ${fmtRp(d.summary.totalSpd - d.summary.totalBelanja)}</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-purple">
+              <span>Realisasi SPP/SPM (${totPctAll}%)</span>
+              <strong>${fmtRp(d.summary.totalBelanja)}</strong>
+              <small>${d.summary.jumlahSpp} dokumen SPP/SPM tersimpan</small>
+            </div>
+            <div class="rev-kpi-card rev-kpi-amber">
+              <span>Pinjaman Kas UP Aktif</span>
+              <strong>${fmtRp(d.summary.totalPinjamAktif)}</strong>
+              <small>Sisa Pagu: ${fmtRp(d.summary.totalPagu - d.summary.totalBelanja)}</small>
+            </div>
           </div>
+
+      ${mState.activeTab === 'dashboard' ? `
+        <div class="card no-print" style="margin-bottom:16px;">
+          <div class="inline-actions" style="justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
+            <h3 style="margin:0;">📈 Grafik Realisasi Belanja SPP/SPM Bulanan (TA ${esc(rk.activeYear)})</h3>
+            <div class="inline-actions" style="gap:8px;">
+              <select id="spp-dash-year" style="padding:5px 10px;border:1px solid var(--border);border-radius:8px;font-weight:700;font-size:12.5px;">${yearOpts}</select>
+              <span class="pill pill-teal">Otomatis dari Input SPP/SPM</span>
+            </div>
+          </div>
+          <div class="rev-month-chart">
+            ${rk.tBulan.map((v, i) => `
+              <div class="rev-month-col" title="${BULAN_INDO[i]}: ${fmtRp(v)}">
+                <div style="font-size:9px;color:#475569;font-weight:700;">${v > 0 ? (v >= 1000000 ? (v / 1000000).toFixed(1) + 'jt' : Math.round(v / 1000) + 'rb') : ''}</div>
+                <div class="rev-month-bar" style="height:${v > 0 ? Math.max(8, Math.round((v / maxBar) * 86)) : 4}px;${v <= 0 ? 'opacity:0.25;' : ''}"></div>
+                <div class="rev-month-lbl">${shortM[i]}</div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+
+        <div class="card no-print">
+          <div class="inline-actions" style="justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap;">
+            <div>
+              <h3 style="margin:0;">📊 Rekap Realisasi SPP/SPM Per Kategori Belanja (TA ${esc(rk.activeYear)})</h3>
+              <div class="text-muted" style="font-size:12px;margin-top:2px;">
+                Total Pagu: <b>${fmtRp(rk.tPagu)}</b> • Realisasi TA ${esc(rk.activeYear)}: <b>${fmtRp(rk.tReal)}</b> (${rk.pct.toFixed(1)}%) • Sisa: <b>${fmtRp(rk.tSisa)}</b>
+              </div>
+            </div>
+            <div class="inline-actions" style="gap:8px;">
+              <button class="btn btn-primary btn-sm" id="spp-btn-goto-input">➕ Input SPP/SPM</button>
+              <button class="btn btn-outline btn-sm" id="spp-btn-goto-pagu">🏷️ Atur Pagu Menu</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="rev-rekap-table" style="font-size:11px;">
+              <thead>
+                <tr>
+                  <th rowspan="2" style="min-width:110px;">KODE<br>REKENING</th>
+                  <th rowspan="2" style="min-width:210px;">URAIAN / KATEGORI BELANJA</th>
+                  <th rowspan="2" style="min-width:95px;">PAGU (Rp)</th>
+                  <th colspan="12">BULAN REALISASI (${esc(rk.activeYear)})</th>
+                  <th rowspan="2" style="min-width:95px;">JUMLAH<br>REALISASI</th>
+                  <th rowspan="2" style="min-width:95px;">SISA PAGU</th>
+                  <th rowspan="2" style="min-width:125px;">CAPAIAN</th>
+                </tr>
+                <tr>${[1,2,3,4,5,6,7,8,9,10,11,12].map((n) => `<th style="min-width:68px;">${n}</th>`).join('')}</tr>
+              </thead>
+              <tbody>
+                <tr class="rev-row-total">
+                  <td style="background:#0f172a!important;color:#fff!important;">1.02</td>
+                  <td style="background:#0f172a!important;color:#fff!important;">URUSAN PEMERINTAHAN BIDANG KESEHATAN (${rk.pct.toFixed(1)}%)</td>
+                  <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#fef08a!important;">${fmtAcc(rk.tPagu)}</td>
+                  ${rk.tBulan.map((v) => `<td class="num" style="white-space:nowrap;background:#0f172a!important;color:#e2e8f0!important;">${v > 0 ? fmtAcc(v) : '-'}</td>`).join('')}
+                  <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#5eead4!important;">${fmtAcc(rk.tReal)}</td>
+                  <td class="num" style="white-space:nowrap;background:#0f172a!important;color:#fde68a!important;">${fmtAcc(rk.tSisa)}</td>
+                  <td class="center" style="background:#0f172a!important;color:#5eead4!important;"><b>${rk.pct.toFixed(1)}%</b></td>
+                </tr>
+                ${rekapRowsHtml}
+                <tr class="rev-row-total">
+                  <td colspan="2" class="center"><b>TOTAL BELANJA BLUD TA ${esc(rk.activeYear)}</b></td>
+                  <td class="num" style="white-space:nowrap;"><b>${fmtAcc(rk.tPagu)}</b></td>
+                  ${rk.tBulan.map((v) => `<td class="num" style="white-space:nowrap;"><b>${v > 0 ? fmtAcc(v) : '-'}</b></td>`).join('')}
+                  <td class="num" style="white-space:nowrap;"><b>${fmtAcc(rk.tReal)}</b></td>
+                  <td class="num" style="white-space:nowrap;"><b>${fmtAcc(rk.tSisa)}</b></td>
+                  <td class="center"><b>${rk.pct.toFixed(1)}%</b></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ` : ''}
 
       ${mState.activeTab === 'spp' ? `
         <div class="card no-print">
@@ -693,6 +902,19 @@
   function bindEvents(container) {
     container.querySelectorAll('[data-d-tab]').forEach((b) => {
       b.addEventListener('click', () => { mState.activeTab = b.dataset.dTab; renderUI(container); });
+    });
+
+    container.querySelector('#spp-dash-year')?.addEventListener('change', (e) => {
+      mState.selectedYear = e.target.value;
+      renderUI(container);
+    });
+    container.querySelector('#spp-btn-goto-input')?.addEventListener('click', () => {
+      mState.activeTab = 'spp';
+      renderUI(container);
+    });
+    container.querySelector('#spp-btn-goto-pagu')?.addEventListener('click', () => {
+      mState.activeTab = 'pagu';
+      renderUI(container);
     });
 
     container.querySelector('#spp-add-item')?.addEventListener('click', () => {
@@ -827,7 +1049,8 @@
     async mount(container, { toast }) {
       mState.toast = toast || (() => {});
       mState.data = null;
-      mState.activeTab = 'print';
+      mState.activeTab = 'dashboard';
+      mState.selectedYear = null;
       renderUI(container);
       try {
         await fetchData();
