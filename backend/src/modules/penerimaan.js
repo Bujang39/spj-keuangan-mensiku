@@ -292,6 +292,67 @@ export async function handlePenerimaanRequest(request, env, path, method) {
     return jsonResponse({ ok: true, idTransaksi: idTrx, message: 'Transaksi kasir disimpan & disinkronkan ke BKU.', dashboard }, 201, request, env);
   }
 
+  // PUT Edit Transaksi Kasir (Admin only) + auto-sync ulang BKU lama & baru
+  const kasirPutMatch = path.match(/^\/api\/apps\/PENERIMAAN\/kasir\/([A-Za-z0-9_-]+)$/);
+  if (method === 'PUT' && kasirPutMatch) {
+    const { session } = await requireAppAccess(request, env, 'PENERIMAAN', true);
+    const idTrx = kasirPutMatch[1];
+    const existing = await env.DB
+      .prepare('SELECT tanggal, unit_layanan FROM rev_kasir_harian WHERE id_transaksi = ?')
+      .bind(idTrx)
+      .first();
+    if (!existing) throw new HttpError(404, 'Transaksi kasir tidak ditemukan.');
+
+    const p = await readJsonBody(request);
+    const tanggal = String(p.tanggal || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) throw new HttpError(400, 'Format tanggal harus YYYY-MM-DD.');
+    const bulanTahun = tanggal.slice(0, 7);
+    const unitLayanan = String(p.unitLayanan || 'PKM').trim().toUpperCase();
+    const totalBayar = Number(p.totalBayar) || 0;
+    if (totalBayar <= 0) throw new HttpError(400, 'Total bayar harus lebih dari 0.');
+
+    await env.DB
+      .prepare(
+        `UPDATE rev_kasir_harian
+         SET tanggal = ?, bulan_tahun = ?, no_kuitansi = ?, nama_pasien = ?, alamat = ?,
+             unit_layanan = ?, kode_poli = ?, tindakan_tambahan = ?, total_bayar = ?,
+             keterangan = ?, metode_bayar = ?
+         WHERE id_transaksi = ?`
+      )
+      .bind(
+        tanggal,
+        bulanTahun,
+        String(p.noKuitansi || '').trim(),
+        String(p.namaPasien || '').trim(),
+        String(p.alamat || '').trim(),
+        unitLayanan,
+        String(p.kodePoli || '').trim(),
+        String(p.tindakanTambahan || '-').trim(),
+        totalBayar,
+        String(p.keterangan || '').trim(),
+        String(p.metodeBayar || 'TUNAI').trim().toUpperCase(),
+        idTrx
+      )
+      .run();
+
+    // Sync ulang BKU tanggal/unit lama jika berubah
+    if (existing.tanggal !== tanggal || String(existing.unit_layanan).toUpperCase() !== unitLayanan) {
+      await syncDailyKasirToBku(env.DB, existing.tanggal, existing.unit_layanan);
+    }
+    await syncDailyKasirToBku(env.DB, tanggal, unitLayanan);
+
+    await writeAuditLog(env.DB, {
+      userId: session.id,
+      username: session.username,
+      appCode: 'PENERIMAAN',
+      action: 'UPDATE_KASIR',
+      detail: `Edit kasir ${idTrx} (${unitLayanan}) Rp ${totalBayar.toLocaleString('id-ID')}`,
+    });
+
+    const dashboard = await buildPenerimaanDashboard(env.DB, bulanTahun);
+    return jsonResponse({ ok: true, idTransaksi: idTrx, message: 'Transaksi kasir diperbarui & BKU disinkronkan ulang.', dashboard }, 200, request, env);
+  }
+
   // DELETE Hapus Transaksi Kasir
   const kasirDelMatch = path.match(/^\/api\/apps\/PENERIMAAN\/kasir\/([A-Za-z0-9_-]+)$/);
   if (method === 'DELETE' && kasirDelMatch) {

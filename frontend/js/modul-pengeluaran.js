@@ -663,27 +663,30 @@
     const cek = (v) => (v ? '✅' : '⬜');
 
     container.innerHTML = `
-      <div class="card no-print">
-        <div class="form-grid" style="align-items:end;">
-          <div class="field" style="margin:0"><label>Filter Bulan</label><select id="exp-filter-bulan">${monthOpts}</select></div>
-          <div class="field" style="margin:0"><label>Jenis Dana</label><select id="exp-filter-dana"><option value="BLUD" ${f.jenisDana === 'BLUD' ? 'selected' : ''}>Dana BLUD</option><option value="NON_BLUD" ${f.jenisDana === 'NON_BLUD' ? 'selected' : ''}>Dana Non-BLUD</option></select></div>
-          <div class="field" style="margin:0;${f.jenisDana === 'NON_BLUD' ? '' : 'display:none;'}"><label>Kategori Non-BLUD</label><select id="exp-filter-kat">${katOpts}</select></div>
-          <div><button class="btn btn-outline" id="exp-btn-refresh" style="width:100%">🔄 Muat Ulang Data</button></div>
-        </div>
-      </div>
+      <div class="mod-layout">
+        <aside class="mod-sidebar no-print">
+          <div class="mod-sidebar-title">Menu SPJ Pengeluaran</div>
+          <button class="mod-side-btn ${mState.activeTab === 'input' ? 'active' : ''}" data-exp-tab="input">✍️ 1. Transaksi BKU &amp; SPJ</button>
+          <button class="mod-side-btn ${mState.activeTab === 'accounts' ? 'active' : ''}" data-exp-tab="accounts">➕ 2. Akun Belanja &amp; Pagu</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-exp-tab="print">🖨️ 3. Pratinjau &amp; Cetak F4</button>
+        </aside>
 
-      <div class="metrics-grid mt-18 no-print">
-        <div class="metric-card"><span>Penerimaan Bulan Ini</span><strong>${fmtRp(d.summary.penerimaan)}</strong></div>
-        <div class="metric-card"><span>Pengeluaran / SPJ Bulan Ini</span><strong>${fmtRp(d.summary.pengeluaran)}</strong></div>
-        <div class="metric-card"><span>Saldo Kas Bulan Ini</span><strong>${fmtRp(d.summary.saldo)}</strong></div>
-        <div class="metric-card"><span>Total Potongan Pajak</span><strong>${fmtRp(d.summary.pajak)}</strong></div>
-      </div>
+        <div class="mod-content">
+          <div class="card no-print">
+            <div class="form-grid" style="align-items:end;">
+              <div class="field" style="margin:0"><label>Filter Bulan</label><select id="exp-filter-bulan">${monthOpts}</select></div>
+              <div class="field" style="margin:0"><label>Jenis Dana</label><select id="exp-filter-dana"><option value="BLUD" ${f.jenisDana === 'BLUD' ? 'selected' : ''}>Dana BLUD</option><option value="NON_BLUD" ${f.jenisDana === 'NON_BLUD' ? 'selected' : ''}>Dana Non-BLUD</option></select></div>
+              <div class="field" style="margin:0;${f.jenisDana === 'NON_BLUD' ? '' : 'display:none;'}"><label>Kategori Non-BLUD</label><select id="exp-filter-kat">${katOpts}</select></div>
+              <div><button class="btn btn-outline" id="exp-btn-refresh" style="width:100%">🔄 Muat Ulang Data</button></div>
+            </div>
+          </div>
 
-      <div class="tabs no-print">
-        <button class="tab-btn ${mState.activeTab === 'input' ? 'active' : ''}" data-exp-tab="input">✍️ 1. Transaksi BKU &amp; SPJ</button>
-        <button class="tab-btn ${mState.activeTab === 'accounts' ? 'active' : ''}" data-exp-tab="accounts">➕ 2. Akun Belanja &amp; Pagu</button>
-        <button class="tab-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-exp-tab="print">🖨️ 3. Pratinjau &amp; Cetak F4 (7 Dokumen)</button>
-      </div>
+          <div class="metrics-grid mt-18 no-print">
+            <div class="metric-card"><span>Penerimaan Bulan Ini</span><strong>${fmtRp(d.summary.penerimaan)}</strong></div>
+            <div class="metric-card"><span>Pengeluaran / SPJ Bulan Ini</span><strong>${fmtRp(d.summary.pengeluaran)}</strong></div>
+            <div class="metric-card"><span>Saldo Kas Bulan Ini</span><strong>${fmtRp(d.summary.saldo)}</strong></div>
+            <div class="metric-card"><span>Total Potongan Pajak</span><strong>${fmtRp(d.summary.pajak)}</strong></div>
+          </div>
 
       ${mState.activeTab === 'input' ? `
         <div class="card no-print">
@@ -788,6 +791,8 @@
           </div>
         </div>
       ` : ''}
+        </div>
+      </div>
     `;
 
     bindEvents(container);

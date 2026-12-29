@@ -198,18 +198,21 @@
     const spjSelectOpts = d.transaksiList.map((t) => `<option value="${t.idSpj}" ${Number(mState.selectedSpjId) === t.idSpj ? 'selected' : ''}>#${t.idSpj} — ${esc(t.uraianPekerjaan.slice(0, 48))}</option>`).join('');
 
     container.innerHTML = `
-      <div class="metrics-grid mt-18 no-print">
-        <div class="metric-card"><span>Total Transaksi SPJ</span><strong>${d.summary.jumlahSpj}</strong></div>
-        <div class="metric-card"><span>Total Bruto</span><strong>${fmtRp(d.summary.totalBruto)}</strong></div>
-        <div class="metric-card"><span>Total Pajak (PPN/PHR/PPh22)</span><strong>${fmtRp(d.summary.totalPajak)}</strong></div>
-        <div class="metric-card"><span>Total Netto Dibayar</span><strong>${fmtRp(d.summary.totalNetto)}</strong></div>
-      </div>
+      <div class="mod-layout">
+        <aside class="mod-sidebar no-print">
+          <div class="mod-sidebar-title">Menu Barang &amp; Jasa</div>
+          <button class="mod-side-btn ${mState.activeTab === 'spj' ? 'active' : ''}" data-bj-tab="spj">📦 1. Transaksi SPJ</button>
+          <button class="mod-side-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 2. Penyedia &amp; Rekening</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 3. Cetak Kwitansi / BAST</button>
+        </aside>
 
-      <div class="tabs no-print">
-        <button class="tab-btn ${mState.activeTab === 'spj' ? 'active' : ''}" data-bj-tab="spj">📦 1. Transaksi SPJ Barang &amp; Jasa</button>
-        <button class="tab-btn ${mState.activeTab === 'master' ? 'active' : ''}" data-bj-tab="master">🏪 2. Master Penyedia &amp; Rekening</button>
-        <button class="tab-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-bj-tab="print">🖨️ 3. Cetak Kwitansi / BAST / Rekap</button>
-      </div>
+        <div class="mod-content">
+          <div class="metrics-grid mt-18 no-print">
+            <div class="metric-card"><span>Total Transaksi SPJ</span><strong>${d.summary.jumlahSpj}</strong></div>
+            <div class="metric-card"><span>Total Bruto</span><strong>${fmtRp(d.summary.totalBruto)}</strong></div>
+            <div class="metric-card"><span>Total Pajak (PPN/PHR/PPh22)</span><strong>${fmtRp(d.summary.totalPajak)}</strong></div>
+            <div class="metric-card"><span>Total Netto Dibayar</span><strong>${fmtRp(d.summary.totalNetto)}</strong></div>
+          </div>
 
       ${mState.activeTab === 'spj' ? `
         <div class="card no-print">
@@ -298,6 +301,8 @@
           </div>
         </div>
       ` : ''}
+        </div>
+      </div>
     `;
 
     bindEvents(container);

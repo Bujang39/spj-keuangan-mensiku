@@ -467,15 +467,32 @@
       </article>
     `).join('');
 
+    const portalSidebar = `
+      <aside class="mod-sidebar no-print">
+        <div class="mod-sidebar-title">Navigasi Utama</div>
+        <button class="mod-side-btn active" data-nav="portal">📊 Dashboard Utama</button>
+        ${APPS.map((a) => `<button class="mod-side-btn" data-open-login="${esc(a.code)}">🔒 ${esc(a.badge)} • ${esc(a.title.replace(/^SPJ\s+/, ''))}</button>`).join('')}
+        ${state.user?.isSuperAdmin
+          ? `<button class="mod-side-btn" data-nav="admin">⚙ Pengaturan Admin</button>`
+          : `<button class="mod-side-btn" data-open-login="PORTAL">⚙ Login Super Admin</button>`
+        }
+      </aside>
+    `;
+
     return `
       <div class="container">
         ${renderTopbar(actions)}
-        ${filterBar}
-        ${heroHtml}
-        ${kpiHtml}
-        ${chartHtml}
-        <section class="grid-apps">${cards}</section>
-        <p class="footer-note">Powered by <a href="https://byohtm.net" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:700;text-decoration:none;">BYOH TM</a> • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
+        <div class="mod-layout">
+          ${portalSidebar}
+          <div class="mod-content">
+            ${filterBar}
+            ${heroHtml}
+            ${kpiHtml}
+            ${chartHtml}
+            <section class="grid-apps">${cards}</section>
+            <p class="footer-note">Powered by <a href="https://byohtm.net" target="_blank" rel="noopener noreferrer" style="color:#0f766e;font-weight:700;text-decoration:none;">BYOH TM</a> • Cloudflare Workers + D1 • Auto-Deploy GitHub (Bujang39)</p>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -821,7 +838,7 @@
       { id: 'logs', label: '📜 Audit Log' },
     ]
       .map(
-        (t) => `<button class="tab-btn ${state.adminTab === t.id ? 'active' : ''}" data-admin-tab="${t.id}">${t.label}</button>`
+        (t) => `<button class="mod-side-btn ${state.adminTab === t.id ? 'active' : ''}" data-admin-tab="${t.id}">${t.label}</button>`
       )
       .join('');
 
@@ -834,8 +851,16 @@
     return `
       <div class="container">
         ${renderTopbar(actions)}
-        <div class="tabs">${tabBtns}</div>
-        ${body}
+        <div class="mod-layout">
+          <aside class="mod-sidebar no-print">
+            <div class="mod-sidebar-title">Pengaturan Super Admin</div>
+            ${tabBtns}
+            <button class="mod-side-btn" data-nav="portal">← Dashboard Utama</button>
+          </aside>
+          <div class="mod-content">
+            ${body}
+          </div>
+        </div>
       </div>
     `;
   }

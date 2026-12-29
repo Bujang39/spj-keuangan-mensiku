@@ -557,20 +557,23 @@
     const isLandscape = mState.docType === 'SPM';
 
     container.innerHTML = `
-      <div class="metrics-grid mt-18 no-print">
-        <div class="metric-card"><span>Total Pagu BLUD</span><strong>${fmtRp(d.summary.totalPagu)}</strong></div>
-        <div class="metric-card"><span>Total SPD Masuk</span><strong>${fmtRp(d.summary.totalSpd)}</strong></div>
-        <div class="metric-card"><span>Total Belanja SPP/SPM</span><strong>${fmtRp(d.summary.totalBelanja)}</strong></div>
-        <div class="metric-card"><span>Pinjaman Kas UP Aktif</span><strong>${fmtRp(d.summary.totalPinjamAktif)}</strong></div>
-      </div>
+      <div class="mod-layout">
+        <aside class="mod-sidebar no-print">
+          <div class="mod-sidebar-title">Menu SPP / SPM / SKPB</div>
+          <button class="mod-side-btn ${mState.activeTab === 'spp' ? 'active' : ''}" data-d-tab="spp">📄 1. SPP / SPM / SKPB</button>
+          <button class="mod-side-btn ${mState.activeTab === 'spd' ? 'active' : ''}" data-d-tab="spd">💳 2. Manajemen SPD</button>
+          <button class="mod-side-btn ${mState.activeTab === 'pagu' ? 'active' : ''}" data-d-tab="pagu">📊 3. Pagu Menu BLUD</button>
+          <button class="mod-side-btn ${mState.activeTab === 'pinjam' ? 'active' : ''}" data-d-tab="pinjam">🔄 4. Pinjam Kas UP</button>
+          <button class="mod-side-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-d-tab="print">🖨️ 5. Cetak Dokumen F4</button>
+        </aside>
 
-      <div class="tabs no-print">
-        <button class="tab-btn ${mState.activeTab === 'spp' ? 'active' : ''}" data-d-tab="spp">📄 1. SPP / SPM / SKPB</button>
-        <button class="tab-btn ${mState.activeTab === 'spd' ? 'active' : ''}" data-d-tab="spd">💳 2. Manajemen SPD</button>
-        <button class="tab-btn ${mState.activeTab === 'pagu' ? 'active' : ''}" data-d-tab="pagu">📊 3. Pagu Menu BLUD</button>
-        <button class="tab-btn ${mState.activeTab === 'pinjam' ? 'active' : ''}" data-d-tab="pinjam">🔄 4. Pinjam Kas UP</button>
-        <button class="tab-btn ${mState.activeTab === 'print' ? 'active' : ''}" data-d-tab="print">🖨️ 5. Cetak Dokumen F4 (6 Format)</button>
-      </div>
+        <div class="mod-content">
+          <div class="metrics-grid mt-18 no-print">
+            <div class="metric-card"><span>Total Pagu BLUD</span><strong>${fmtRp(d.summary.totalPagu)}</strong></div>
+            <div class="metric-card"><span>Total SPD Masuk</span><strong>${fmtRp(d.summary.totalSpd)}</strong></div>
+            <div class="metric-card"><span>Total Belanja SPP/SPM</span><strong>${fmtRp(d.summary.totalBelanja)}</strong></div>
+            <div class="metric-card"><span>Pinjaman Kas UP Aktif</span><strong>${fmtRp(d.summary.totalPinjamAktif)}</strong></div>
+          </div>
 
       ${mState.activeTab === 'spp' ? `
         <div class="card no-print">
@@ -680,6 +683,8 @@
           </div>
         </div>
       ` : ''}
+        </div>
+      </div>
     `;
 
     bindEvents(container);
