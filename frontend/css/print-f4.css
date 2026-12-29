@@ -331,3 +331,95 @@
     page-break-inside: avoid;
   }
 }
+
+/* Tight metadata table (UPTD/SKPD, KPA, Bendahara, Kode Rek, dsb.) */
+.meta-tight {
+  border-collapse: collapse;
+  font-size: 7.8pt;
+  margin: 2px 0 4px;
+  width: auto;
+}
+
+.meta-tight td {
+  border: none !important;
+  padding: 1px 4px 1px 0 !important;
+  line-height: 1.25;
+  vertical-align: top;
+  background: transparent !important;
+  color: #000 !important;
+}
+
+.meta-tight .meta-lbl {
+  font-weight: 700;
+  white-space: nowrap;
+  padding-right: 14px !important;
+}
+
+.meta-tight .meta-sep {
+  width: 10px;
+  text-align: center;
+  padding-right: 6px !important;
+}
+
+/* Buku Pembantu Portrait — 1 rekening per halaman penuh */
+.buku-bantu-page {
+  page-break-inside: avoid;
+  margin-bottom: 24px;
+  padding-bottom: 18px;
+  border-bottom: 2px dashed #94a3b8;
+}
+
+.buku-bantu-page:last-child {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.page-break-after {
+  page-break-after: always;
+  break-after: page;
+}
+
+/* SPJ Pendapatan Fungsional & Pengesahan — 1 halaman F4 Landscape */
+.spj-one-page .kop-box {
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+}
+
+.spj-one-page .logo-slot {
+  width: 50px;
+  height: 52px;
+}
+
+.spj-one-page .logo-slot img {
+  max-width: 48px;
+  max-height: 50px;
+}
+
+.spj-one-page .kop-text .l1 { font-size: 9.5pt; }
+.spj-one-page .kop-text .l2 { font-size: 10pt; }
+.spj-one-page .kop-text .l3 { font-size: 11.5pt; }
+.spj-one-page .kop-text .l4 { font-size: 7.5pt; }
+
+.spj-one-page .doc-table.spj-full th,
+.spj-one-page .doc-table.spj-full td {
+  padding: 2px 3px;
+  line-height: 1.15;
+}
+
+.spj-compact-ttd .ttd-grid {
+  margin-top: 10px !important;
+  font-size: 8pt !important;
+}
+
+.spj-compact-ttd .ttd-sign-space {
+  height: 48px !important;
+}
+
+@media print {
+  .buku-bantu-page {
+    border-bottom: none !important;
+    margin-bottom: 0 !important;
+    padding-bottom: 0 !important;
+  }
+}

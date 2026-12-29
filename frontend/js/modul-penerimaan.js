@@ -307,7 +307,7 @@
   }
 
   function isLandscapeDoc(docType) {
-    return ['BUKU_BANTU', 'SPJ', 'PENGESAHAN', 'LRA', 'REKAP_BPJS', 'REKAP_RETRIBUSI', 'REKAP_JKN'].includes(docType);
+    return ['SPJ', 'PENGESAHAN', 'LRA', 'REKAP_BPJS', 'REKAP_RETRIBUSI', 'REKAP_JKN'].includes(docType);
   }
 
   function buildSpjOrPengesahanTable(d, m, tglCetak, isPengesahan) {
@@ -375,44 +375,48 @@
         .join('');
 
     return `
-      ${renderKopHtml(m)}
-      <div style="text-align:center;font-weight:800;font-size:10pt;">
-        ${isPengesahan ? `PENGESAHAN PERTANGGUNGJAWABAN BENDAHARA PENERIMAAN ${esc(m.puskesmas)}` : `LAPORAN PERTANGGUNGJAWABAN BENDAHARA PENERIMAAN ${esc(m.puskesmas)}`}
+      <div class="spj-one-page">
+        <div style="margin-bottom:4px;">${renderKopHtml(m)}</div>
+        <div style="text-align:center;font-weight:800;font-size:9.5pt;line-height:1.2;">
+          ${isPengesahan ? `PENGESAHAN PERTANGGUNGJAWABAN BENDAHARA PENERIMAAN ${esc(m.puskesmas)}` : `LAPORAN PERTANGGUNGJAWABAN BENDAHARA PENERIMAAN ${esc(m.puskesmas)}`}
+        </div>
+        <div style="text-align:center;font-weight:700;font-size:8.4pt;margin:1px 0 4px;">
+          ${isPengesahan ? `BULAN ${namaBulan.toUpperCase()} ${mx.yr}` : `SPJ PENDAPATAN - FUNGSIONAL BULAN ${namaBulan.toUpperCase()} ${mx.yr}`}
+        </div>
+        <table class="meta-tight">
+          <tr><td class="meta-lbl">UPTD / SKPD</td><td class="meta-sep">:</td><td>${esc(m.puskesmas)}</td></tr>
+          <tr><td class="meta-lbl">Kuasa Pengguna Anggaran</td><td class="meta-sep">:</td><td>${esc(m.kpa?.nama || '-')}</td></tr>
+          <tr><td class="meta-lbl">Bendahara Penerimaan</td><td class="meta-sep">:</td><td>${esc(m.bendahara?.nama || '-')}</td></tr>
+        </table>
+        <table class="doc-table spj-full" style="font-size:6.8pt;margin-top:3px;">
+          <thead>
+            <tr>
+              <th rowspan="2" style="width:9%;">Kode Rekening</th>
+              <th rowspan="2" style="width:19%;">Uraian</th>
+              <th rowspan="2" style="width:7.5%;">Jumlah Anggaran</th>
+              <th colspan="3">Sampai dengan Bulan Lalu</th>
+              <th colspan="3">Bulan Ini</th>
+              <th colspan="4">Sampai dengan Bulan Ini</th>
+            </tr>
+            <tr>
+              <th>Penerimaan</th><th>Penyetoran</th><th>Sisa</th>
+              <th>Penerimaan</th><th>Penyetoran</th><th>Sisa</th>
+              <th>Realisasi</th><th>Disetor</th><th>Belum Disetor</th><th>Sisa Anggaran / Pelampauan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="col-num-row"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6=(4-5)</td><td>7</td><td>8</td><td>9=(7-8)</td><td>10=(4+7)</td><td>11=(5+8)</td><td>12=(10-11)</td><td>13=(3-10)</td></tr>
+            ${rowHtml('4', 'Pendapatan Daerah', gAll, 'row-red', 0)}
+            ${rowHtml('4.1', 'Pendapatan Asli Daerah (PAD)', gAll, 'row-yellow', 4)}
+            ${retribusiRows.length ? rowHtml('4.1.02', 'Retribusi Daerah / Pelayanan Kesehatan', gRet, 'row-blue', 8) + childRows(retribusiRows) : ''}
+            ${bludRows.length ? rowHtml('4.1.04.16', 'Pendapatan BLUD', gBlud, 'row-green', 8) + childRows(bludRows) : ''}
+            ${rowHtml('', 'JUMLAH', gAll, 'row-subtotal', 0)}
+          </tbody>
+        </table>
+        <div class="spj-compact-ttd">
+          ${renderTtd(m, tglCetak, '', '', isPengesahan)}
+        </div>
       </div>
-      <div style="text-align:center;font-weight:700;font-size:9pt;margin-bottom:6px;">
-        ${isPengesahan ? `BULAN ${namaBulan.toUpperCase()} ${mx.yr}` : `SPJ PENDAPATAN - FUNGSIONAL BULAN ${namaBulan.toUpperCase()} ${mx.yr}`}
-      </div>
-      <table style="width:100%;font-size:7.6pt;margin-bottom:4px;border:none;">
-        <tr><td style="width:180px;border:none;"><b>UPTD / SKPD</b></td><td style="border:none;">: ${esc(m.puskesmas)}</td></tr>
-        <tr><td style="border:none;"><b>Kuasa Pengguna Anggaran</b></td><td style="border:none;">: ${esc(m.kpa?.nama || '-')}</td></tr>
-        <tr><td style="border:none;"><b>Bendahara Penerimaan</b></td><td style="border:none;">: ${esc(m.bendahara?.nama || '-')}</td></tr>
-      </table>
-      <table class="doc-table spj-full">
-        <thead>
-          <tr>
-            <th rowspan="2" style="width:9%;">Kode Rekening</th>
-            <th rowspan="2" style="width:18%;">Uraian</th>
-            <th rowspan="2" style="width:7.5%;">Jumlah Anggaran</th>
-            <th colspan="3">Sampai dengan Bulan Lalu</th>
-            <th colspan="3">Bulan Ini</th>
-            <th colspan="4">Sampai dengan Bulan Ini</th>
-          </tr>
-          <tr>
-            <th>Penerimaan</th><th>Penyetoran</th><th>Sisa</th>
-            <th>Penerimaan</th><th>Penyetoran</th><th>Sisa</th>
-            <th>Realisasi</th><th>Disetor</th><th>Belum Disetor</th><th>Sisa Anggaran / Pelampauan</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr class="col-num-row"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6=(4-5)</td><td>7</td><td>8</td><td>9=(7-8)</td><td>10=(4+7)</td><td>11=(5+8)</td><td>12=(10-11)</td><td>13=(3-10)</td></tr>
-          ${rowHtml('4', 'Pendapatan Daerah', gAll, 'row-red', 0)}
-          ${rowHtml('4.1', 'Pendapatan Asli Daerah (PAD)', gAll, 'row-yellow', 4)}
-          ${retribusiRows.length ? rowHtml('4.1.02', 'Retribusi Daerah / Pelayanan Kesehatan', gRet, 'row-blue', 8) + childRows(retribusiRows) : ''}
-          ${bludRows.length ? rowHtml('4.1.04.16', 'Pendapatan BLUD', gBlud, 'row-green', 8) + childRows(bludRows) : ''}
-          ${rowHtml('', 'JUMLAH', gAll, 'row-subtotal', 0)}
-        </tbody>
-      </table>
-      ${renderTtd(m, tglCetak, '', '', isPengesahan)}
     `;
   }
 
@@ -468,52 +472,77 @@
       `;
     }
 
-    // 2. BUKU PEMBANTU PERINCIAN OBYEK PENERIMAAN
+    // 2. BUKU PEMBANTU PERINCIAN OBYEK PENERIMAAN (F4 Portrait — 1 halaman per rekening)
     if (docType === 'BUKU_BANTU') {
-      const blocks = d.rekeningList.map((r) => {
+      const targetRows = 22;
+      const totalPages = d.rekeningList.length;
+      const blocks = d.rekeningList.map((r, rIdx) => {
         const txBulan = d.bkuList.filter((b) => matchRekening(b, r) && (b.penerimaan > 0 || b.pengeluaran > 0));
-        const iniSum = txBulan.reduce((s, b) => s + (b.pengeluaran > 0 ? b.pengeluaran : b.penerimaan), 0);
+        const iniSum = txBulan.reduce((s, b) => s + (b.penerimaan > 0 ? b.penerimaan : b.pengeluaran), 0);
         const laluSum = d.allBku
           .filter((b) => b.tanggal.startsWith(yr) && parseInt(b.tanggal.slice(5, 7), 10) < moNum && matchRekening(b, r))
           .reduce((s, b) => s + b.penerimaan, 0);
-        const rowHtml = txBulan.length
-          ? txBulan.map((b, idx) => `
-              <tr>
-                <td class="center">${idx + 1}</td>
-                <td class="center">${esc(b.noStsBukti || '-')}</td>
-                <td class="center">${esc(fmtTglIndo(b.tanggal))}</td>
-                <td>${esc(b.noStsBukti || '-')} — ${esc(b.uraian)}</td>
-                <td class="num">${fmtDecZero(b.penerimaan > 0 ? b.penerimaan : b.pengeluaran)}</td>
-              </tr>`).join('')
-          : `<tr><td colspan="5" class="center">Belum ada transaksi pada bulan ini.</td></tr>`;
 
+        const dataRows = txBulan.map((b, idx) => `
+          <tr>
+            <td class="center" style="height:22px;">${idx + 1}</td>
+            <td class="center">${esc(b.noStsBukti || '-')}</td>
+            <td class="center" style="white-space:nowrap;">${esc(fmtTglIndo(b.tanggal))}</td>
+            <td>${esc(b.noStsBukti || '-')} — ${esc(b.uraian)}</td>
+            <td class="num">${fmtDecZero(b.penerimaan > 0 ? b.penerimaan : b.pengeluaran)}</td>
+          </tr>`);
+
+        const blankCount = Math.max(0, targetRows - dataRows.length);
+        for (let k = 0; k < blankCount; k++) {
+          dataRows.push(`<tr><td style="height:22px;">&nbsp;</td><td></td><td></td><td></td><td></td></tr>`);
+        }
+
+        const isLast = rIdx === totalPages - 1;
         return `
-          <div style="margin-bottom:18px;page-break-inside:avoid;">
+          <div class="buku-bantu-page ${isLast ? '' : 'page-break-after'}">
             ${renderKopHtml(m)}
-            <div style="text-align:center;font-weight:800;font-size:9.5pt;margin-bottom:6px;">BUKU PEMBANTU PERINCIAN OBYEK PENERIMAAN</div>
-            <table style="width:100%;font-size:8pt;margin-bottom:4px;border:none;">
-              <tr><td style="width:140px;border:none;">SKPD</td><td style="border:none;">: ${esc(m.dinas)} KABUPATEN SINTANG</td></tr>
-              <tr><td style="border:none;">Kode Rekening</td><td style="border:none;">: ${esc(r.kodeRekening)}</td></tr>
-              <tr><td style="border:none;">Nama Rekening</td><td style="border:none;">: ${esc(r.uraian)}</td></tr>
-              <tr><td style="border:none;">Jumlah Anggaran</td><td style="border:none;">: ${fmtRp(r.paguTarget)}</td></tr>
-              <tr><td style="border:none;">Tahun Anggaran</td><td style="border:none;">: ${yr}</td></tr>
+            <div style="text-align:center;font-weight:800;font-size:10.5pt;margin:6px 0 10px;">BUKU PEMBANTU PERINCIAN OBYEK PENERIMAAN</div>
+            <table class="meta-tight" style="margin-bottom:8px;font-size:8.6pt;">
+              <tr><td class="meta-lbl">SKPD</td><td class="meta-sep">:</td><td>${esc(m.dinas || 'DINAS KESEHATAN')} KABUPATEN SINTANG</td></tr>
+              <tr><td class="meta-lbl">Kode Rekening</td><td class="meta-sep">:</td><td>${esc(r.kodeRekening)}</td></tr>
+              <tr><td class="meta-lbl">Nama rekening</td><td class="meta-sep">:</td><td>${esc(r.uraian)}</td></tr>
+              <tr><td class="meta-lbl">Jumlah Anggaran</td><td class="meta-sep">:</td><td>${r.paguTarget > 0 ? fmtRp(r.paguTarget) : '-'}</td></tr>
+              <tr><td class="meta-lbl">Tahun Anggaran</td><td class="meta-sep">:</td><td>${yr}</td></tr>
             </table>
-            <table class="doc-table" style="font-size:7.6pt;">
+            <table class="doc-table buku-bantu-table" style="font-size:8pt;">
               <thead>
-                <tr><th style="width:45px;">No. Urut</th><th style="width:85px;">No. Buku Penerimaan</th><th style="width:100px;">Tanggal Setor</th><th>No. STS &amp; Bukti Penerimaan Lainnya</th><th style="width:120px;">Jumlah (Rp.)</th></tr>
+                <tr>
+                  <th style="width:42px;padding:6px 3px;">No. Urut</th>
+                  <th style="width:88px;padding:6px 3px;">Nomor Buku<br>Penerimaan</th>
+                  <th style="width:98px;padding:6px 3px;">Tanggal Setor</th>
+                  <th style="padding:6px 6px;">No. STS &amp; Bukti<br>Penerimaan Lainnya</th>
+                  <th style="width:120px;padding:6px 4px;">Jumlah ( Rp. )</th>
+                </tr>
               </thead>
               <tbody>
                 <tr class="col-num-row"><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td></tr>
-                ${rowHtml}
-                <tr class="row-subtotal"><td colspan="4">Jumlah bulan ini (${namaBulan} ${yr})</td><td class="num">${fmtDecZero(iniSum)}</td></tr>
-                <tr><td colspan="4">Jumlah s.d bulan lalu</td><td class="num">${fmtDecZero(laluSum)}</td></tr>
-                <tr class="row-yellow"><td colspan="4">Jumlah s.d bulan ini (${namaBulan} ${yr})</td><td class="num">${fmtDecZero(iniSum + laluSum)}</td></tr>
+                ${dataRows.join('')}
+                <tr>
+                  <td colspan="4" style="padding:4px 6px;">Jumlah bulan ini ${esc(fmtTglIndo(tglCetak))}</td>
+                  <td class="num" style="padding:4px 6px;">Rp ${iniSum ? fmtDecZero(iniSum) : '-'}</td>
+                </tr>
+                <tr>
+                  <td colspan="4" style="padding:4px 6px;">Jumlah s.d bulan lalu</td>
+                  <td class="num" style="padding:4px 6px;">Rp ${laluSum ? fmtDecZero(laluSum) : '-'}</td>
+                </tr>
+                <tr class="row-subtotal">
+                  <td colspan="4" style="padding:4px 6px;"><b>Jumlah bulan ini s.d ${esc(fmtTglIndo(tglCetak))}</b></td>
+                  <td class="num" style="padding:4px 6px;"><b>Rp ${iniSum + laluSum ? fmtDecZero(iniSum + laluSum) : '-'}</b></td>
+                </tr>
               </tbody>
             </table>
+            <div style="margin-top:16px;">
+              ${renderTtd(m, tglCetak)}
+            </div>
           </div>
         `;
       }).join('');
-      return (blocks || `<div class="center">Belum ada master rekening pagu.</div>`) + renderTtd(m, tglCetak);
+      return blocks || `<div class="center">Belum ada master rekening pagu.</div>`;
     }
 
     // 3. BUKU KAS UMUM PENERIMAAN
@@ -1145,7 +1174,7 @@
                 <div class="field" style="margin:0"><label>Jenis Laporan</label>
                   <select id="rev-print-type">
                     <option value="SURAT_PENGANTAR" ${mState.docType === 'SURAT_PENGANTAR' ? 'selected' : ''}>1. Surat Pengantar (Portrait)</option>
-                    <option value="BUKU_BANTU" ${mState.docType === 'BUKU_BANTU' ? 'selected' : ''}>2. Buku Pembantu Perincian Obyek (Landscape)</option>
+                    <option value="BUKU_BANTU" ${mState.docType === 'BUKU_BANTU' ? 'selected' : ''}>2. Buku Pembantu Perincian Obyek (Portrait • 1 Hal/Rek)</option>
                     <option value="BKU" ${mState.docType === 'BKU' ? 'selected' : ''}>3. Buku Kas Umum / BKU (Portrait)</option>
                     <option value="SPJ" ${mState.docType === 'SPJ' ? 'selected' : ''}>4. SPJ Pendapatan Fungsional (Landscape)</option>
                     <option value="PENGESAHAN" ${mState.docType === 'PENGESAHAN' ? 'selected' : ''}>5. Pengesahan Pertanggungjawaban (Landscape)</option>
@@ -1352,9 +1381,11 @@
     container.querySelector('#rev-print-tgl')?.addEventListener('change', updatePrint);
     container.querySelector('#rev-btn-print')?.addEventListener('click', () => {
       const isLandscape = isLandscapeDoc(mState.docType);
+      const isCompact = ['SPJ', 'PENGESAHAN'].includes(mState.docType);
+      const margin = isCompact ? '7mm 9mm' : mState.docType === 'BUKU_BANTU' ? '8mm 12mm' : '12mm';
       let s = document.getElementById('spj-dynamic-page-style');
       if (!s) { s = document.createElement('style'); s.id = 'spj-dynamic-page-style'; document.head.appendChild(s); }
-      s.textContent = `@media print { @page { size: F4 ${isLandscape ? 'landscape' : 'portrait'}; margin: 12mm; } }`;
+      s.textContent = `@media print { @page { size: F4 ${isLandscape ? 'landscape' : 'portrait'}; margin: ${margin}; } }`;
       window.print();
     });
   }
